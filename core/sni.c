@@ -29,6 +29,22 @@ bool sni_context_menu(size_t index, int x, int y)
     (void)y;
     return false;
 }
+bool sni_menu_request(size_t index)
+{
+    (void)index;
+    return false;
+}
+size_t sni_menu_count(void) { return 0; }
+const sni_menu_entry *sni_menu_get(size_t index)
+{
+    (void)index;
+    return NULL;
+}
+bool sni_menu_click(size_t index)
+{
+    (void)index;
+    return false;
+}
 
 #else
 
@@ -46,6 +62,10 @@ static sni_item items[SNI_MAX];
 static size_t item_count;
 static bool changed;
 static bool watcher_owned;
+static sni_menu_entry menu_entries[SNI_MENU_MAX];
+static size_t menu_count;
+static char menu_service[128];
+static char menu_path[256];
 
 static const char watcher_xml[] =
     "<node><interface name='org.kde.StatusNotifierWatcher'>"
@@ -131,6 +151,14 @@ static void properties_ready(GObject *source, GAsyncResult *result,
                           sizeof items[index].icon);
             copy_property(properties, "Status", items[index].status,
                           sizeof items[index].status);
+            GVariant *menu = g_variant_lookup_value(
+                properties, "Menu", G_VARIANT_TYPE_OBJECT_PATH);
+            if (menu) {
+                snprintf(items[index].menu_path,
+                         sizeof items[index].menu_path, "%s",
+                         g_variant_get_string(menu, NULL));
+                g_variant_unref(menu);
+            }
             g_variant_unref(properties);
             changed = true;
         }
@@ -410,6 +438,154 @@ bool sni_activate(size_t index, int x, int y)
 bool sni_context_menu(size_t index, int x, int y)
 {
     return call_item(index, "ContextMenu", x, y);
+}
+
+
+static void strip_mnemonics(char *label)
+{
+    char *read = label, *write = label;
+    while (*read) {
+        if (*read == '_') {
+            read++;
+            if (*read == '_')
+                *write++ = *read++;
+            continue;
+        }
+        *write++ = *read++;
+    }
+    *write = '\0';
+}
+
+static void parse_menu_node(GVariant *node, bool top)
+{
+    gint32 id;
+    GVariant *properties, *children;
+    g_variant_get(node, "(i@a{sv}@av)", &id, &properties, &children);
+    if (!top && menu_count < SNI_MENU_MAX) {
+        bool visible = true;
+        GVariant *value = g_variant_lookup_value(
+            properties, "visible", G_VARIANT_TYPE_BOOLEAN);
+        if (value) {
+            visible = g_variant_get_boolean(value);
+            g_variant_unref(value);
+        }
+        if (visible) {
+            sni_menu_entry *entry = &menu_entries[menu_count];
+            memset(entry, 0, sizeof *entry);
+            entry->id = id;
+            entry->enabled = true;
+            value = g_variant_lookup_value(properties, "label",
+                                           G_VARIANT_TYPE_STRING);
+            if (value) {
+                snprintf(entry->label, sizeof entry->label, "%s",
+                         g_variant_get_string(value, NULL));
+                g_variant_unref(value);
+            }
+            strip_mnemonics(entry->label);
+            value = g_variant_lookup_value(properties, "enabled",
+                                           G_VARIANT_TYPE_BOOLEAN);
+            if (value) {
+                entry->enabled = g_variant_get_boolean(value);
+                g_variant_unref(value);
+            }
+            value = g_variant_lookup_value(properties, "type",
+                                           G_VARIANT_TYPE_STRING);
+            if (value) {
+                entry->separator =
+                    !strcmp(g_variant_get_string(value, NULL),
+                            "separator");
+                g_variant_unref(value);
+            }
+            value = g_variant_lookup_value(
+                properties, "children-display",
+                G_VARIANT_TYPE_STRING);
+            if (value) {
+                entry->submenu =
+                    !strcmp(g_variant_get_string(value, NULL),
+                            "submenu");
+                g_variant_unref(value);
+            }
+            menu_count++;
+        }
+    }
+    if (top) {
+        GVariantIter iter;
+        g_variant_iter_init(&iter, children);
+        GVariant *child;
+        while ((child = g_variant_iter_next_value(&iter)) != NULL) {
+            GVariant *inner = g_variant_get_variant(child);
+            parse_menu_node(inner, false);
+            g_variant_unref(inner);
+            g_variant_unref(child);
+        }
+    }
+    g_variant_unref(properties);
+    g_variant_unref(children);
+}
+
+static void menu_ready(GObject *source, GAsyncResult *result,
+                       gpointer data)
+{
+    (void)data;
+    GError *error = NULL;
+    GVariant *reply = g_dbus_connection_call_finish(
+        G_DBUS_CONNECTION(source), result, &error);
+    menu_count = 0;
+    if (reply) {
+        guint32 revision;
+        GVariant *layout;
+        g_variant_get(reply, "(u@(ia{sv}av))", &revision, &layout);
+        (void)revision;
+        parse_menu_node(layout, true);
+        g_variant_unref(layout);
+        g_variant_unref(reply);
+    }
+    if (error)
+        g_error_free(error);
+    changed = true;
+}
+
+bool sni_menu_request(size_t index)
+{
+    if (!bus || index >= item_count || !items[index].menu_path[0] ||
+        !strcmp(items[index].menu_path, "/"))
+        return false;
+    snprintf(menu_service, sizeof menu_service, "%s",
+             items[index].service);
+    snprintf(menu_path, sizeof menu_path, "%s",
+             items[index].menu_path);
+    const gchar *property_names[] = {NULL};
+    g_dbus_connection_call(
+        bus, menu_service, menu_path, "com.canonical.dbusmenu",
+        "GetLayout",
+        g_variant_new("(ii^as)", 0, 1, property_names),
+        G_VARIANT_TYPE("(u(ia{sv}av))"), G_DBUS_CALL_FLAGS_NONE,
+        2000, NULL, menu_ready, NULL);
+    return true;
+}
+
+size_t sni_menu_count(void)
+{
+    return menu_count;
+}
+
+const sni_menu_entry *sni_menu_get(size_t index)
+{
+    return index < menu_count ? &menu_entries[index] : NULL;
+}
+
+bool sni_menu_click(size_t index)
+{
+    if (!bus || index >= menu_count || !menu_entries[index].enabled ||
+        menu_entries[index].separator)
+        return false;
+    g_dbus_connection_call(
+        bus, menu_service, menu_path, "com.canonical.dbusmenu",
+        "Event",
+        g_variant_new("(isvu)", menu_entries[index].id, "clicked",
+                      g_variant_new_int32(0), (guint32)0),
+        NULL, G_DBUS_CALL_FLAGS_NONE, 2000, NULL, NULL, NULL);
+    return true;
 }
 
 #endif

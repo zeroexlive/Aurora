@@ -86,7 +86,8 @@ under Openbox on a real session is still outstanding.
   name when free (never steals it), registers as host, tracks
   items with Id/Title/IconName/Status, draws panel icons, click
   Activate / right-click ContextMenu, unregisters on owner loss.
-  DBusMenu rendering remains.
+  DBusMenu top-level rendering added 2026-12-04 (GetLayout,
+  separators, disabled/submenu markers, clicked events).
 - AUR-203: Complete freedesktop Notifications D-Bus behavior with
   actions.
   Done 2026-12-04: actions with ActionInvoked from toast/history,

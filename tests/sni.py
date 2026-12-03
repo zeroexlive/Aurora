@@ -73,6 +73,17 @@ with tempfile.TemporaryDirectory() as d:
         line = item.stdout.readline().strip()
         assert line == 'Activate', line
 
+        # Right-click opens the DBusMenu; click Quit (third entry).
+        subprocess.check_call(
+            [helper, 'click', 'Aurora Panel', str(1280 - 400 - 13),
+             '18', '3'], env=env)
+        time.sleep(0.7)
+        subprocess.check_call(
+            [helper, 'click', 'Aurora Tray Menu', '60', '74'],
+            env=env)
+        line = item.stdout.readline().strip()
+        assert line == 'MenuEvent 3 clicked', line
+
         # Item disappearance unregisters it.
         item.terminate()
         item.wait(timeout=3)
