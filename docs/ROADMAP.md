@@ -27,6 +27,11 @@ verified with builds, tests and, for UI work, real screenshots.
   UTF-8 handling, replacing bitmap-style text where the renderer
   allows. Acceptance: screenshot checks at 1280x800 and 1920x1080,
   truncation tests.
+  Done 2026-12-04: `core/text.c` sanitizes UTF-8, fits labels by
+  measured width with ellipsis (CUI metrics / XTextWidth), and
+  launcher search accepts UTF-8 input with codepoint backspace.
+  Screenshots verified at both sizes. Widgets, toast, alerts and
+  Mission Control still use bitmap text with ASCII fallback.
 - AUR-104: Freedesktop icon-theme lookup with procedural fallback.
   Acceptance: real application icons in launcher and dock when a
   theme provides them; bounded cache.
