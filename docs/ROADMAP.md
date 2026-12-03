@@ -38,6 +38,10 @@ verified with builds, tests and, for UI work, real screenshots.
 - AUR-105: Rounded native surface clipping with hit regions matching
   the visible shape, degrading cleanly without a compositor.
   Acceptance: input checks on corners, no global blur.
+  Done 2026-12-04: XShape bounding+input clipping on dock, launcher,
+  control center, notifications, toast and Mission Control; no
+  compositor needed. Without libXext/XShape, surfaces stay
+  rectangular with an explicit CMake warning.
 - AUR-106: Replace shell execution in controls with direct argv
   execution. Acceptance: controls-worker tests still pass, no
   `system`/`popen` left in `platform/x11/controls.c`.
