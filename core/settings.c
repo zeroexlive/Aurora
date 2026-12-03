@@ -14,7 +14,17 @@ static bool valid(const char*k,const char*v){
  if(!strcmp(k,"profile"))return !strcmp(v,"lite")||!strcmp(v,"balanced")||!strcmp(v,"ultra");
  if(!strcmp(k,"wallpaper"))return !strcmp(v,"fill")||!strcmp(v,"fit")||!strcmp(v,"stretch")||!strcmp(v,"center");
  if(!strcmp(k,"motion"))return !strcmp(v,"on")||!strcmp(v,"off");
- if(!strcmp(k,"widgets")||!strcmp(k,"dnd"))return !strcmp(v,"on")||!strcmp(v,"off");
+ if(!strcmp(k,"widgets")||!strcmp(k,"dnd")||!strcmp(k,"toolkit-integration"))return !strcmp(v,"on")||!strcmp(v,"off");
+ if(!strcmp(k,"gtk-theme")||!strcmp(k,"icon-theme")||!strcmp(k,"cursor-theme")){
+  if(!*v)return false;
+  for(const char*p=v;*p;p++){bool ok=(*p>='A'&&*p<='Z')||(*p>='a'&&*p<='z')||(*p>='0'&&*p<='9')||*p=='.'||*p=='_'||*p=='-';if(!ok)return false;}
+  return true;
+ }
+ if(!strcmp(k,"font")){
+  if(!*v)return false;
+  for(const char*p=v;*p;p++){bool ok=(*p>='A'&&*p<='Z')||(*p>='a'&&*p<='z')||(*p>='0'&&*p<='9')||*p==' '||*p=='.'||*p=='_'||*p=='-';if(!ok)return false;}
+  return true;
+ }
  return false;
 }
 static int directory(void){
@@ -27,7 +37,7 @@ static int directory(void){
  if(fd<0)return -1;
  if(fstat(fd,&st)||st.st_uid!=getuid()||(st.st_mode&077)){close(fd);return -1;}return fd;
 }
-static bool key_ok(const char*k){return !strcmp(k,"motion")||!strcmp(k,"theme")||!strcmp(k,"accent")||!strcmp(k,"profile")||!strcmp(k,"wallpaper")||!strcmp(k,"widgets")||!strcmp(k,"dnd");}
+static bool key_ok(const char*k){return !strcmp(k,"motion")||!strcmp(k,"theme")||!strcmp(k,"accent")||!strcmp(k,"profile")||!strcmp(k,"wallpaper")||!strcmp(k,"widgets")||!strcmp(k,"dnd")||!strcmp(k,"toolkit-integration")||!strcmp(k,"gtk-theme")||!strcmp(k,"icon-theme")||!strcmp(k,"cursor-theme")||!strcmp(k,"font");}
 bool settings_read(const char*k,char*out,size_t cap){
  if(!key_ok(k)||cap<2)return false;
  int d=directory();if(d<0)return false;int f=openat(d,k,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);close(d);if(f<0)return false;

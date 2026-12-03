@@ -9,6 +9,15 @@ bindir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 export PATH="$bindir:$PATH"
 sharedir="$bindir/../share/aurora-native"
 export AURORA_WALLPAPER="${AURORA_WALLPAPER:-$sharedir/wallpaper.png}"
+# Opt-in GTK/Qt toolkit integration: only when the user enabled it.
+aurora_config="${XDG_CONFIG_HOME:-$HOME/.config}/aurora-native"
+if [ "$(cat "$aurora_config/toolkit-integration" 2>/dev/null)" = on ]; then
+ for pair in "gtk-theme GTK_THEME" "cursor-theme XCURSOR_THEME"; do
+  key=${pair%% *}; var=${pair##* }
+  value=$(cat "$aurora_config/$key" 2>/dev/null || true)
+  case "$value" in ''|*[!A-Za-z0-9._-]*) ;; *) export "$var=$value" ;; esac
+ done
+fi
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ "${AURORA_SESSION_BUS_STARTED:-}" != 1 ]; then
  export AURORA_SESSION_BUS_STARTED=1
  exec dbus-run-session -- "$0" "$@"

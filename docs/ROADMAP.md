@@ -95,6 +95,10 @@ under Openbox on a real session is still outstanding.
   CloseNotification ID errors.
 - AUR-204: GTK/Qt theme, icon, cursor and font integration by
   opt-in.
+  Done 2026-12-04: with the toolkit-integration setting on, Aurora
+  publishes XSETTINGS (theme/icon/font/cursor) without displacing
+  an existing settings daemon or writing user GTK/Qt config, and
+  the session exports GTK_THEME/XCURSOR_THEME. Off by default.
 
 ## 0.22 — System settings
 
