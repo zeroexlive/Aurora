@@ -30,6 +30,11 @@ verified with builds, tests and, for UI work, real screenshots.
 - AUR-104: Freedesktop icon-theme lookup with procedural fallback.
   Acceptance: real application icons in launcher and dock when a
   theme provides them; bounded cache.
+  Done 2026-12-04: `core/icons.c` resolves theme icons with
+  inheritance, size/scale matching and hicolor/pixmaps fallbacks;
+  launcher parses `Icon=` and both renderers draw decoded PNG icons
+  from a bounded 64-entry cache. SVG/XPM-only icons still use the
+  procedural pictogram until an SVG decoder is justified.
 - AUR-105: Rounded native surface clipping with hit regions matching
   the visible shape, degrading cleanly without a compositor.
   Acceptance: input checks on corners, no global blur.

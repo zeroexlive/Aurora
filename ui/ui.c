@@ -1,7 +1,9 @@
 #include "aurora_ui.h"
 #include "design_tokens.h"
 #include "dock.h"
+#include "icons.h"
 #include <X11/Xutil.h>
+#include <png.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,7 +12,19 @@
 #include <cui/cui.h>
 #include <cui/cui_render.h>
 #endif
+#define ICON_CACHE_MAX 64
+typedef struct {
+ char *name;
+ int size;
+ unsigned char *rgba;
+ int w,h;
+ bool failed;
+#ifdef AURORA_CUI
+ cui_texture texture;
+#endif
+} icon_entry;
 struct aurora_ui { Display*d; Window w; int width,height; GC gc; Pixmap buffer; Visual *visual;
+ icon_entry icons[ICON_CACHE_MAX]; int icon_count;
 #ifndef AURORA_CUI
  XFontStruct *small,*large;
 #endif
@@ -72,6 +86,128 @@ static int category_icon(const char *c){
  if(!strcmp(c,"Office"))return 7;
  return 8;
 }
+/* Real application icons from the freedesktop icon theme, decoded
+ * from PNG and cached per surface. SVG/XPM-only icons and lookup
+ * failures return false so callers keep the procedural pictogram. */
+static bool decode_png_icon(const char *path,int size,icon_entry *entry){
+ FILE *f=fopen(path,"rb");if(!f)return false;
+ png_image im={0};im.version=PNG_IMAGE_VERSION;
+ bool ok=false;unsigned char *src=NULL;
+ if(png_image_begin_read_from_stdio(&im,f)&&im.width>0&&im.height>0&&
+    im.width<=1024&&im.height<=1024&&(size_t)im.width*im.height<=1048576){
+  im.format=PNG_FORMAT_RGBA;
+  src=malloc(PNG_IMAGE_SIZE(im));
+  if(src&&png_image_finish_read(&im,NULL,src,0,NULL)){
+   int sw=(int)im.width,sh=(int)im.height;
+   int dw=size,dh=size;
+   if(sw>sh)dh=size*sh/sw;else dw=size*sw/sh;
+   if(dw<1)dw=1;
+   if(dh<1)dh=1;
+   unsigned char *dst=malloc((size_t)dw*dh*4);
+   if(dst){
+    for(int y=0;y<dh;y++)for(int x=0;x<dw;x++){
+     double fx=(x+0.5)*(double)sw/dw-0.5,fy=(y+0.5)*(double)sh/dh-0.5;
+     int x0=(int)fx,y0=(int)fy;
+     if(fx<0)x0=-1;
+     if(fy<0)y0=-1;
+     double tx=fx-x0,ty=fy-y0;
+     unsigned char *d=dst+4*((size_t)y*dw+x);
+     for(int c=0;c<4;c++){
+      double v=0;
+      for(int j=0;j<2;j++)for(int i=0;i<2;i++){
+       int sx=x0+i,sy=y0+j;
+       if(sx<0)sx=0;
+       if(sy<0)sy=0;
+       if(sx>=sw)sx=sw-1;
+       if(sy>=sh)sy=sh-1;
+       double weight=(i?tx:1-tx)*(j?ty:1-ty);
+       v+=weight*src[4*((size_t)sy*sw+sx)+c];
+      }
+      d[c]=(unsigned char)(v+0.5);
+     }
+    }
+    entry->rgba=dst;entry->w=dw;entry->h=dh;ok=true;
+   }
+  }
+ }
+ free(src);png_image_free(&im);fclose(f);return ok;
+}
+static void icon_entry_clear(aurora_ui *u,icon_entry *entry){
+ (void)u;
+#ifdef AURORA_CUI
+ if(entry->texture&&u->ctx)cui_image_destroy(u->ctx,entry->texture);
+#endif
+ free(entry->name);free(entry->rgba);
+ memset(entry,0,sizeof *entry);
+}
+static icon_entry *icon_lookup(aurora_ui *u,const char *name,int size){
+ if(!name||!*name||size<=0)return NULL;
+ for(int i=0;i<u->icon_count;i++)
+  if(u->icons[i].size==size&&!strcmp(u->icons[i].name,name))
+   return &u->icons[i];
+ if(u->icon_count>=ICON_CACHE_MAX){
+  icon_entry_clear(u,&u->icons[0]);
+  memmove(&u->icons[0],&u->icons[1],
+          (ICON_CACHE_MAX-1)*sizeof u->icons[0]);
+  u->icon_count--;
+ }
+ icon_entry *entry=&u->icons[u->icon_count];
+ memset(entry,0,sizeof *entry);
+ entry->name=strdup(name);entry->size=size;entry->failed=true;
+ if(!entry->name)return NULL;
+ u->icon_count++;
+ char path[4096];
+ if(icon_resolve(name,size,1,path,sizeof path)){
+  size_t n=strlen(path);
+  if(n>4&&!strcmp(path+n-4,".png"))
+   entry->failed=!decode_png_icon(path,size,entry);
+ }
+ return entry;
+}
+static bool draw_app_icon(aurora_ui *u,int x,int y,int size,
+                          const char *name,uint32_t tile){
+ icon_entry *entry=icon_lookup(u,name,size);
+ if(!entry||entry->failed||!entry->rgba)return false;
+ int dx=x+(size-entry->w)/2,dy=y+(size-entry->h)/2;
+#ifdef AURORA_CUI
+ (void)tile;
+ if(!entry->texture)
+  entry->texture=cui_image_create(u->ctx,entry->w,entry->h,entry->rgba);
+ if(!entry->texture)return false;
+ cui_draw_image(u->ctx,entry->texture,
+                (cui_rect){dx,dy,entry->w,entry->h},
+                (cui_rect){0,0,1,1},(cui_corners){0,0,0,0},
+                CUI_RGB(0xFFFFFF));
+ return true;
+#else
+ int screen=DefaultScreen(u->d);
+ XImage *image=XCreateImage(u->d,u->visual,
+                            (unsigned)DefaultDepth(u->d,screen),ZPixmap,0,
+                            NULL,entry->w,entry->h,32,0);
+ if(!image)return false;
+ image->data=calloc((size_t)image->bytes_per_line,entry->h);
+ if(!image->data){XDestroyImage(image);return false;}
+ unsigned tr=(tile>>16)&255,tg=(tile>>8)&255,tb=tile&255;
+ for(int yy=0;yy<entry->h;yy++)for(int xx=0;xx<entry->w;xx++){
+  const unsigned char *p=entry->rgba+4*((size_t)yy*entry->w+xx);
+  unsigned a=p[3];
+  unsigned r=(p[0]*a+tr*(255-a))/255;
+  unsigned g=(p[1]*a+tg*(255-a))/255;
+  unsigned b=(p[2]*a+tb*(255-a))/255;
+  XPutPixel(image,xx,yy,pixel(u,(r<<16)|(g<<8)|b));
+ }
+ XPutImage(u->d,u->buffer,u->gc,image,0,0,dx,dy,entry->w,entry->h);
+ XDestroyImage(image);
+ return true;
+#endif
+}
+static bool draw_app_icon_names(aurora_ui *u,int x,int y,int size,
+                                const char *const *names,int count,
+                                uint32_t tile){
+ for(int i=0;i<count;i++)
+  if(draw_app_icon(u,x,y,size,names[i],tile))return true;
+ return false;
+}
 static void panel(aurora_ui*u,int x,int y,int w,int h,int r,ui_profile p){if(p!=UI_LITE)rect(u,x+2,y+3,w,h,r,AURORA_SHADOW);rect(u,x,y,w,h,r,AURORA_BORDER);rect(u,x+1,y+1,w-2,h-2,r>1?r-1:0,AURORA_SURFACE);}
 static void pill(aurora_ui*u,int x,int y,int w,int h,const char*s,bool active){rect(u,x,y,w,h,h/2,active?AURORA_PRIMARY:AURORA_TONAL);label(u,x+12,y+7,13,active?AURORA_TEXT:AURORA_INK,s);}
 const char *ui_profile_name(ui_profile p){return p==UI_LITE?"lite":p==UI_ULTRA?"ultra":"balanced";}
@@ -86,8 +222,8 @@ static void paint(aurora_ui*u,ui_surface s,const ui_state*st){int w=u->width,h=u
  rect(u,0,0,w,h,0,AURORA_BG);
  if(s==UI_PANEL){rect(u,0,0,w,h,0,AURORA_SHADOW);rect(u,0,h-1,w,1,0,AURORA_BORDER);rect(u,8,4,28,28,10,AURORA_PRIMARY);pictogram(u,12,8,20,8,AURORA_TONAL,AURORA_PRIMARY);label(u,45,9,15,AURORA_TEXT,"Aurora");if(w>=700){char title[24];snprintf(title,sizeof title,"%.22s",st->active);label(u,112,9,13,AURORA_MUTED,title);int x=w/2-80;unsigned long n=st->count>5?5:st->count;for(unsigned long i=0;i<n;i++){rect(u,x+(int)i*32,7,28,22,11,i==st->workspace?AURORA_PRIMARY:AURORA_SURFACE);char num[8];snprintf(num,sizeof num,"%lu",i+1);label(u,x+(int)i*32+10,10,12,AURORA_TEXT,num);}label(u,w-270,10,13,AURORA_TEXT,clock);}else if(w>=420)label(u,w-270,10,13,AURORA_TEXT,clock);pill(u,w-96,4,88,28,"Controls",st->popup);}
 
- else if(s==UI_DOCK){panel(u,3,3,w-7,h-7,24,st->profile);const uint32_t colors[]={0xE5B85F,0x68B7ED,0x78C7A8,0xC89CF2,0xC5C9E9};for(int i=0;i<DOCK_COUNT;i++){int x=12+i*65;int size=st->dock_sizes[i]?st->dock_sizes[i]:40;rect(u,x+(65-size)/2,8+(48-size)/2,size,size,13,colors[i]);pictogram(u,x+(65-size)/2+size/5,8+(48-size)/2+size/5,size*3/5,i,0x263044,colors[i]);const char*names[]={"Files","Web","Term","Edit","Setup"};label(u,x+9,57,12,AURORA_TEXT,names[i]);if(st->running&(1u<<i))rect(u,x+29,73,7,4,2,AURORA_TONAL);}}
- else if(s==UI_LAUNCHER){panel(u,5,5,w-12,h-12,24,st->profile);label(u,24,18,24,AURORA_TEXT,"Applications");pill(u,w-100,18,76,30,"Close",false);rect(u,24,62,w-48,36,18,AURORA_BG);char search[112];snprintf(search,sizeof search,"Search: %.85s",st->query);rect(u,35,72,12,12,6,AURORA_MUTED);rect(u,37,74,8,8,4,AURORA_BG);icon_line(u,32,69,24,12,12,17,17,AURORA_MUTED);label(u,56,72,15,AURORA_TEXT,search);int cw=(w-60)/3,ch=(h-155)/4;const uint32_t cols[]={0xE5B85F,0x68B7ED,0x78C7A8,0xC89CF2,0xC5C9E9};for(int i=0;i<LAUNCH_PAGE;i++){const launch_app*a=st->entries[i];if(!a)continue;int x=24+(i%3)*cw,y=108+(i/3)*ch;rect(u,x,y,cw-8,ch-6,16,AURORA_BG);int iz=ch>=85?48:34;rect(u,x+12,y+10,iz,iz,12,cols[i%5]);pictogram(u,x+12+iz/5,y+10+iz/5,iz*3/5,category_icon(a->category),0x263044,cols[i%5]);char name[24];int cap=(cw-iz-36)/7;if(cap<1)cap=1;if(cap>21)cap=21;snprintf(name,sizeof name,"%.*s",cap,a->name);label(u,x+iz+20,y+12,13,AURORA_TEXT,name);label(u,x+iz+20,y+32,12,AURORA_MUTED,a->category);}char count[96];snprintf(count,sizeof count,"%zu apps  |  Page %zu / %zu",st->total,st->offset/LAUNCH_PAGE+1,st->total?(st->total+LAUNCH_PAGE-1)/LAUNCH_PAGE:1);label(u,24,h-33,13,AURORA_TEXT,count);pill(u,w-174,h-42,70,30,"Prev",false);pill(u,w-98,h-42,70,30,"Next",false);}
+ else if(s==UI_DOCK){panel(u,3,3,w-7,h-7,24,st->profile);const uint32_t colors[]={0xE5B85F,0x68B7ED,0x78C7A8,0xC89CF2,0xC5C9E9};static const char *const dock_icons[][3]={{"system-file-manager","file-manager","folder"},{"web-browser","internet-web-browser","browser"},{"utilities-terminal","terminal",NULL},{"text-editor","accessories-text-editor","editor"},{"preferences-system","system-settings","preferences-desktop"}};for(int i=0;i<DOCK_COUNT;i++){int x=12+i*65;int size=st->dock_sizes[i]?st->dock_sizes[i]:40;int ix=x+(65-size)/2,iy=8+(48-size)/2;int icon_count=dock_icons[i][2]?3:2;if(!draw_app_icon_names(u,ix,iy,size,dock_icons[i],icon_count,AURORA_SURFACE)){rect(u,ix,iy,size,size,13,colors[i]);pictogram(u,ix+size/5,iy+size/5,size*3/5,i,0x263044,colors[i]);}const char*names[]={"Files","Web","Term","Edit","Setup"};label(u,x+9,57,12,AURORA_TEXT,names[i]);if(st->running&(1u<<i))rect(u,x+29,73,7,4,2,AURORA_TONAL);}}
+ else if(s==UI_LAUNCHER){panel(u,5,5,w-12,h-12,24,st->profile);label(u,24,18,24,AURORA_TEXT,"Applications");pill(u,w-100,18,76,30,"Close",false);rect(u,24,62,w-48,36,18,AURORA_BG);char search[112];snprintf(search,sizeof search,"Search: %.85s",st->query);rect(u,35,72,12,12,6,AURORA_MUTED);rect(u,37,74,8,8,4,AURORA_BG);icon_line(u,32,69,24,12,12,17,17,AURORA_MUTED);label(u,56,72,15,AURORA_TEXT,search);int cw=(w-60)/3,ch=(h-155)/4;const uint32_t cols[]={0xE5B85F,0x68B7ED,0x78C7A8,0xC89CF2,0xC5C9E9};for(int i=0;i<LAUNCH_PAGE;i++){const launch_app*a=st->entries[i];if(!a)continue;int x=24+(i%3)*cw,y=108+(i/3)*ch;rect(u,x,y,cw-8,ch-6,16,AURORA_BG);int iz=ch>=85?48:34;if(!draw_app_icon(u,x+12,y+10,iz,a->icon,AURORA_BG)){rect(u,x+12,y+10,iz,iz,12,cols[i%5]);pictogram(u,x+12+iz/5,y+10+iz/5,iz*3/5,category_icon(a->category),0x263044,cols[i%5]);}char name[24];int cap=(cw-iz-36)/7;if(cap<1)cap=1;if(cap>21)cap=21;snprintf(name,sizeof name,"%.*s",cap,a->name);label(u,x+iz+20,y+12,13,AURORA_TEXT,name);label(u,x+iz+20,y+32,12,AURORA_MUTED,a->category);}char count[96];snprintf(count,sizeof count,"%zu apps  |  Page %zu / %zu",st->total,st->offset/LAUNCH_PAGE+1,st->total?(st->total+LAUNCH_PAGE-1)/LAUNCH_PAGE:1);label(u,24,h-33,13,AURORA_TEXT,count);pill(u,w-174,h-42,70,30,"Prev",false);pill(u,w-98,h-42,70,30,"Next",false);}
  else if(s==UI_POPUP){panel(u,5,5,w-12,h-12,24,st->profile);label(u,22,18,24,AURORA_TEXT,"Control Center");pill(u,270,18,70,30,"Close",false);const control_state*c=&st->controls;char b[128];rect(u,20,66,154,52,16,c->wifi==1?AURORA_PRIMARY:AURORA_BG);label(u,32,74,15,AURORA_TEXT,"Wi-Fi");label(u,32,95,13,AURORA_MUTED,c->wifi<0?"Unavailable":c->wifi?"On":"Off");rect(u,184,66,156,52,16,c->bluetooth==1?AURORA_PRIMARY:AURORA_BG);label(u,196,74,15,AURORA_TEXT,"Bluetooth");label(u,196,95,13,AURORA_MUTED,c->bluetooth<0?"Unavailable":c->bluetooth?"On":"Off");snprintf(b,sizeof b,"Brightness: %s",c->brightness<0?"Unavailable":"");if(c->brightness>=0)snprintf(b,sizeof b,"Brightness: %d%%",c->brightness);label(u,24,126,13,AURORA_TEXT,b);rect(u,24,145,312,30,15,AURORA_BG);if(c->brightness>=0)rect(u,24,145,312*(c->brightness>100?100:c->brightness)/100,30,15,AURORA_TONAL);snprintf(b,sizeof b,"Volume: %s",c->volume<0?"Unavailable":"");if(c->volume>=0)snprintf(b,sizeof b,"Volume: %d%%",c->volume);label(u,24,186,13,AURORA_TEXT,b);rect(u,24,205,252,30,15,AURORA_BG);if(c->volume>=0)rect(u,24,205,252*(c->volume>100?100:c->volume)/100,30,15,AURORA_TONAL);pill(u,282,205,58,30,c->mute==1?"Sound":"Mute",c->mute==1);label(u,24,246,13,AURORA_MUTED,"Now playing");snprintf(b,sizeof b,"%.40s",c->media);label(u,24,262,13,AURORA_TEXT,b);pill(u,24,280,96,30,"Previous",false);pill(u,132,280,96,30,"Play/Pause",true);pill(u,240,280,96,30,"Next",false);label(u,22,320,13,AURORA_TEXT,"Performance profile");for(int i=0;i<3;i++)pill(u,22+i*106,338,100,30,ui_profile_name((ui_profile)i),st->profile==(ui_profile)i);if(c->battery>=0)snprintf(b,sizeof b,"Battery %d%%",c->battery);else strcpy(b,"Battery unavailable");label(u,22,383,12,AURORA_MUTED,st->busy?"Working...":b);pill(u,245,380,95,30,"Refresh",false);}
 
  else {for(int y=0;y<h;y+=8){unsigned k=(unsigned)(y*100/(h?h:1));uint32_t c=((52+k/2)<<16)|((34+k/5)<<8)|(102+k/2);rect(u,0,y,w,8,0,c);}panel(u,24,64,w>360?300:w-48,116,AURORA_RADIUS,st->profile);label(u,42,80,13,AURORA_MUTED,"AURORA NATIVE");label(u,42,105,24,AURORA_TEXT,clock);label(u,42,148,13,AURORA_TEXT,"Desktop surface  /  0.20");}
@@ -108,6 +244,8 @@ aurora_ui *ui_create(Display*d,Window w,int width,int height){aurora_ui*u=calloc
 #endif
 }
 void ui_destroy(aurora_ui*u){if(!u)return;
+ for(int i=0;i<u->icon_count;i++)icon_entry_clear(u,&u->icons[i]);
+ u->icon_count=0;
 #ifdef AURORA_CUI
  if(u->image)XDestroyImage(u->image);
  free(u->pixels);

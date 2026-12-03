@@ -4,7 +4,7 @@
 #include <stddef.h>
 #define LAUNCH_PAGE 12
 #define LAUNCH_MAX 4096
-typedef struct {char *id,*path,*name,*category;} launch_app;
+typedef struct {char *id,*path,*name,*category,*icon;} launch_app;
 typedef struct {launch_app *apps;size_t count;} launch_index;
 void launch_load(launch_index *idx);
 void launch_free(launch_index *idx);
