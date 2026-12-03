@@ -55,6 +55,16 @@ verified with builds, tests and, for UI work, real screenshots.
 
 Exit gate: strict Xlib and CUI builds, nested window-manager
 screenshots, actual input checks, fallback verified.
+Verified 2026-12-04 with a caveat: Openbox/Xephyr are not installed
+on the test VM and no package candidates are available, so
+`tests/nested_wm.c` provides a minimal real EWMH window manager
+(SubstructureRedirect, _NET_* properties, strut workarea, client
+messages) for the `nested-wm` CTest. Both renderers pass it:
+15/16 CTest in each build (integration skipped, `xprop` absent),
+panel/launcher typing/workspace/mission input checks and
+screenshots under the WM. Synthetic events bypass pointer routing;
+corner hit regions are covered by the `rounded-shape` test. A run
+under Openbox on a real session is still outstanding.
 
 ## 0.21 — Desktop integration
 
