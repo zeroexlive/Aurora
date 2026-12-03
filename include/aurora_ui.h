@@ -34,6 +34,8 @@ typedef struct {
     bool entries_pinned[LAUNCH_PAGE];
     char query[96];
     size_t total, offset;
+    int sni_count;
+    char sni_icons[8][128];
     control_state controls;
     bool busy;
 } ui_state;

@@ -82,6 +82,11 @@ under Openbox on a real session is still outstanding.
   StartupWMClass/desktop ID with indicator dots and click cycling.
 - AUR-202: StatusNotifierItem/AppIndicator/DBusMenu tray alongside
   XEmbed.
+  Done in part 2026-12-04: Aurora owns the StatusNotifierWatcher
+  name when free (never steals it), registers as host, tracks
+  items with Id/Title/IconName/Status, draws panel icons, click
+  Activate / right-click ContextMenu, unregisters on owner loss.
+  DBusMenu rendering remains.
 - AUR-203: Complete freedesktop Notifications D-Bus behavior with
   actions.
 - AUR-204: GTK/Qt theme, icon, cursor and font integration by
