@@ -66,13 +66,21 @@ screenshots under the WM. Synthetic events bypass pointer routing;
 corner hit regions are covered by the `rounded-shape` test. A run
 under Openbox on a real session is still outstanding.
 
-## 0.21 — Desktop integration
+## 0.21 — Desktop integration (current)
 
-- Correct XDG desktop-entry discovery and launch, installed-app
-  refresh, persistent pins, running-window grouping.
-- StatusNotifierItem/AppIndicator/DBusMenu tray alongside XEmbed.
-- Complete freedesktop Notifications D-Bus behavior with actions.
-- GTK/Qt theme, icon, cursor and font integration by opt-in.
+- AUR-201: Correct XDG desktop-entry discovery and launch,
+  installed-app refresh, persistent pins, running-window grouping.
+  Done in part 2026-12-04: OnlyShowIn/NotShowIn against
+  XDG_CURRENT_DESKTOP, localized Name/GenericName/Keywords with
+  locale fallback, string unescaping, ranked search over
+  name/generic/keywords/category, StartupWMClass/Terminal/
+  DBusActivatable recorded. Pins and running-window grouping remain.
+- AUR-202: StatusNotifierItem/AppIndicator/DBusMenu tray alongside
+  XEmbed.
+- AUR-203: Complete freedesktop Notifications D-Bus behavior with
+  actions.
+- AUR-204: GTK/Qt theme, icon, cursor and font integration by
+  opt-in.
 
 ## 0.22 — System settings
 
