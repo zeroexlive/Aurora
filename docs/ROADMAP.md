@@ -89,6 +89,10 @@ under Openbox on a real session is still outstanding.
   DBusMenu rendering remains.
 - AUR-203: Complete freedesktop Notifications D-Bus behavior with
   actions.
+  Done 2026-12-04: actions with ActionInvoked from toast/history,
+  urgency (critical bypasses DND), resident/transient hints, icon
+  names recorded, markup stripped, honest capabilities, invalid
+  CloseNotification ID errors.
 - AUR-204: GTK/Qt theme, icon, cursor and font integration by
   opt-in.
 
