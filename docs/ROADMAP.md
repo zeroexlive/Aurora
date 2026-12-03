@@ -74,7 +74,12 @@ under Openbox on a real session is still outstanding.
   XDG_CURRENT_DESKTOP, localized Name/GenericName/Keywords with
   locale fallback, string unescaping, ranked search over
   name/generic/keywords/category, StartupWMClass/Terminal/
-  DBusActivatable recorded. Pins and running-window grouping remain.
+  DBusActivatable recorded. Pins and running-window grouping done
+  2026-12-04: persistent pins in the private config dir
+  (right-click launcher tile to pin, right-click dock slot to
+  unpin, `aurora-ctl pin/unpin`), pinned apps occupy dock slots
+  with real icons, running windows grouped by
+  StartupWMClass/desktop ID with indicator dots and click cycling.
 - AUR-202: StatusNotifierItem/AppIndicator/DBusMenu tray alongside
   XEmbed.
 - AUR-203: Complete freedesktop Notifications D-Bus behavior with

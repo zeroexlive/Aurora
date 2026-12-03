@@ -1,6 +1,7 @@
 #ifndef AURORA_PLATFORM_H
 #define AURORA_PLATFORM_H
 #include <stdbool.h>
+#include <stddef.h>
 typedef struct aurora_platform aurora_platform;
 aurora_platform *platform_open(bool surfaces, bool desktop);
 int platform_fd(aurora_platform *p);
@@ -23,6 +24,8 @@ const char*platform_widgets_status(aurora_platform*p);
 bool platform_notifications(aurora_platform*,const char*);
 bool platform_dnd(aurora_platform *p);
 bool platform_mission(aurora_platform *p);
+bool platform_pin(aurora_platform *p, const char *id, bool pinned);
+size_t platform_pin_count(aurora_platform *p);
 const char *platform_theme(aurora_platform *p);
 const char *platform_accent(aurora_platform *p);
 bool platform_palette(aurora_platform *p,const char *key,const char *value);

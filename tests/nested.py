@@ -149,6 +149,24 @@ with tempfile.TemporaryDirectory() as d:
         active = help_out('rootprop', '_NET_ACTIVE_WINDOW')
         assert active == f'_NET_ACTIVE_WINDOW={client_id}', active
 
+        # Right-click a launcher tile pins it to the dock and
+        # persists; right-clicking the dock slot unpins it.
+        help_out('click', 'Aurora Panel', '60', '18')
+        wait_status('launcher=open')
+        time.sleep(0.3)
+        help_out('click', 'Aurora Launcher', '100', '140', '3')
+        wait_status('pins=1')
+        pins_file = os.path.join(d, 'aurora-native', 'pins')
+        assert os.path.exists(pins_file)
+        with open(pins_file) as f:
+            assert f.read().strip().endswith('.desktop')
+        help_out('key', 'Aurora Launcher', 'Escape')
+        wait_status('launcher=closed')
+        time.sleep(0.3)
+        shot('pinned-dock')
+        help_out('click', 'Aurora Dock', '40', '40', '3')
+        wait_status('pins=0')
+
         # Dock hover motion does not crash; clean quit leaves the
         # WM and the application window alive.
         help_out('motion', 'Aurora Dock', '40', '40')
