@@ -1,0 +1,136 @@
+-- The C compiler identification is GNU 14.2.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Found X11: /usr/include
+-- Looking for XOpenDisplay in /usr/lib/x86_64-linux-gnu/libX11.so
+-- Looking for XOpenDisplay in /usr/lib/x86_64-linux-gnu/libX11.so - found
+-- Looking for gethostbyname
+-- Looking for gethostbyname - found
+-- Looking for connect
+-- Looking for connect - found
+-- Looking for remove
+-- Looking for remove - found
+-- Looking for shmat
+-- Looking for shmat - found
+-- Looking for IceConnectionNumber in ICE
+-- Looking for IceConnectionNumber in ICE - found
+-- Found ZLIB: /usr/lib/x86_64-linux-gnu/libz.so (found version "1.3.1")
+-- Found PNG: /usr/lib/x86_64-linux-gnu/libpng.so (found version "1.6.48")
+-- Found JPEG: /usr/lib/x86_64-linux-gnu/libjpeg.so (found version "62")
+-- Found Python3: /opt/pyvenv/bin/python3 (found version "3.13.5") found components: Interpreter
+CMake Warning at CMakeLists.txt:73 (message):
+  GIO development files missing: notification D-Bus service disabled
+
+
+-- Configuring done (5.5s)
+-- Generating done (0.0s)
+-- Build files have been written to: /tmp/tmp.NnElx1tLfS/build
+[  2%] Building C object CMakeFiles/aurora-palette.dir/core/palette.c.o
+[  4%] Building C object CMakeFiles/aurora-ipc.dir/core/ipc.c.o
+[  7%] Linking C static library libaurora-ipc.a
+[  9%] Linking C static library libaurora-palette.a
+[  9%] Built target aurora-ipc
+[  9%] Built target aurora-palette
+[ 11%] Building C object CMakeFiles/test-launcher.dir/tests/test_launcher.c.o
+[ 14%] Building C object CMakeFiles/test-controls.dir/tests/test_controls.c.o
+[ 16%] Building C object CMakeFiles/test-controls.dir/platform/x11/controls.c.o
+[ 19%] Building C object CMakeFiles/test-launcher.dir/platform/x11/launcher.c.o
+[ 21%] Linking C executable test-controls
+[ 21%] Built target test-controls
+[ 23%] Linking C executable test-launcher
+[ 26%] Building C object CMakeFiles/test-tray.dir/tests/test_tray.c.o
+[ 26%] Built target test-launcher
+[ 28%] Linking C executable test-tray
+[ 30%] Building C object CMakeFiles/test-notifications.dir/tests/test_notifications.c.o
+[ 30%] Built target test-tray
+[ 33%] Building C object CMakeFiles/test-notifications.dir/core/notifications.c.o
+[ 35%] Building C object CMakeFiles/aurora-capture.dir/apps/screenshot.c.o
+[ 38%] Linking C executable test-notifications
+[ 38%] Built target test-notifications
+[ 40%] Building C object CMakeFiles/aurora-files.dir/apps/files.c.o
+[ 42%] Linking C executable aurora-capture
+[ 42%] Built target aurora-capture
+[ 45%] Building C object CMakeFiles/test-palette.dir/tests/test_palette.c.o
+[ 47%] Linking C executable test-palette
+[ 47%] Built target test-palette
+[ 50%] Linking C executable aurora-files
+[ 52%] Building C object CMakeFiles/test-motion.dir/tests/test_motion.c.o
+[ 52%] Built target aurora-files
+[ 54%] Building C object CMakeFiles/test-motion.dir/core/motion.c.o
+[ 57%] Building C object CMakeFiles/aurora-ui.dir/ui/ui.c.o
+[ 59%] Linking C executable test-motion
+[ 59%] Built target test-motion
+[ 61%] Building C object CMakeFiles/aurora-ctl.dir/core/ctl.c.o
+[ 64%] Linking C executable aurora-ctl
+[ 66%] Linking C static library libaurora-ui.a
+[ 66%] Built target aurora-ctl
+[ 66%] Built target aurora-ui
+[ 69%] Building C object CMakeFiles/aurora-platform.dir/platform/x11/x11.c.o
+[ 71%] Building C object CMakeFiles/aurora-platform.dir/platform/x11/mission.c.o
+/tmp/a19/pkgtest/platform/x11/x11.c: In function 'platform_events':
+/tmp/a19/pkgtest/platform/x11/x11.c:63: note: '-Wmisleading-indentation' is disabled from this point onwards, since column-tracking was disabled due to the size of the code/headers
+   63 | void platform_events(aurora_platform*p){while(XPending(p->d)){XEvent e;XNextEvent(p->d,&e);if(mission_event(&p->overview,&e))continue;if(e.type==PropertyNotify&&p->overview.open&&e.xproperty.window==p->root)mission_refresh(&p->overview);if(tray_event(&p->systray,&e))continue;if(e.type==Expose&&e.xexpose.count==0)draw(p,e.xexpose.window);else if(e.type==MotionNotify&&e.xmotion.window==p->dock){int i=dock_hit(e.xmotion.x,e.xmotion.y);if(i!=p->hover){p->hover=i;dock_motion(p);}}else if(e.type==LeaveNotify&&e.xcrossing.window==p->dock){p->hover=-1;dock_motion(p);}else if(e.type==KeyPress&&e.xkey.window==p->popup){if(XLookupKeysym(&e.xkey,0)==XK_Escape)platform_toggle(p);}else if(e.type==KeyPress&&e.xkey.window==p->launcher){KeySym sym;char b[32];int n=XLookupString(&e.xkey,b,sizeof b,&sym,NULL);size_t len=strlen(p->query);if(sym==XK_Escape){platform_launcher_toggle(p);continue;}if(sym==XK_Return){launch_pick(p,0);continue;}if(sym==XK_BackSpace&&len){p->query[len-1]=0;p->offset=0;}else if(sym==XK_Page_Up){if(p->offset>=LAUNCH_PAGE)p->offset-=LAUNCH_PAGE;}else if(sym==XK_Page_Down){if(launch_search(&p->index,p->query,NULL,0,0)>p->offset+LAUNCH_PAGE)p->offset+=LAUNCH_PAGE;}else if(n>0&&len+(size_t)n<sizeof p->query&&!(e.xkey.state&(ControlMask|Mod1Mask))){for(int i=0;i<n;i++)if((unsigned char)b[i]>=32&&(unsigned char)b[i]<127)p->query[len++]=b[i];p->query[len]=0;p->offset=0;}draw(p,p->launcher);}else if(e.type==ButtonPress){if(e.xbutton.window==p->toast){toast_hide(p);continue;}if(e.xbutton.window==p->alerts){if(e.xbutton.y<60){if(e.xbutton.x<100)platform_notifications(p,p->notices.dnd?"dnd-off":"dnd-on");else if(e.xbutton.x<200)platform_notifications(p,"clear");else platform_notifications(p,"toggle");}continue;}if(e.xbutton.window==p->launcher){int x=e.xbutton.x,y=e.xbutton.y,cw=(p->lw-60)/3,ch=(p->lh-155)/4;if(e.xbutton.button!=Button1)continue;if(x>=p->lw-100&&y>=18&&y<48){platform_launcher_toggle(p);continue;}if(y>=p->lh-42&&y<p->lh-12){if(x>=p->lw-174&&x<p->lw-104&&p->offset>=LAUNCH_PAGE)p->offset-=LAUNCH_PAGE;else if(x>=p->lw-98&&x<p->lw-28&&launch_search(&p->index,p->query,NULL,0,0)>p->offset+LAUNCH_PAGE)p->offset+=LAUNCH_PAGE;draw(p,p->launcher);continue;}if(x>=24&&x<24+3*cw&&y>=108&&y<108+4*ch&&(x-24)%cw<cw-8&&(y-108)%ch<ch-6)launch_pick(p,((y-108)/ch)*3+(x-24)/cw);continue;}if(e.xbutton.window==p->dock){int i=dock_hit(e.xbutton.x,e.xbutton.y);if(i>=0&&e.xbutton.button==Button1){dock_scan(p->d,p->root,p->apps);dock_activate(p->d,p->root,p->apps[i],i);}continue;}if(e.xbutton.window==p->desk&&p->wallpix){if(e.xbutton.button==Button3){p->menu=true;p->mx=e.xbutton.x;p->my=e.xbutton.y;if(p->mx>p->w-180)p->mx=p->w-180;if(p->my>p->h-144)p->my=p->h-144;if(p->mx<0)p->mx=0;if(p->my<0)p->my=0;}else if(p->menu){int row=(e.xbutton.y-p->my)/26;bool inside=e.xbutton.x>=p->mx&&e.xbutton.x<p->mx+180&&e.xbutton.y>=p->my&&e.xbutton.y<p->my+130;const char*modes[]={"fill","fit","stretch","center"};p->menu=false;if(inside&&row>=1&&row<=4&&platform_wallpaper_mode(p,modes[row-1])){if(!settings_write("wallpaper",modes[row-1]))fprintf(stderr,"Cannot save wallpaper mode\n");}}desktop_draw(p);}else if(e.xbutton.window==p->panel){int x=e.xbutton.x;if(x<105){if(e.xbutton.button==Button3)platform_mission(p);else platform_launcher_toggle(p);}else if(x>=p->w-100){if(e.xbutton.button==Button3)platform_notifications(p,"toggle");else platform_toggle(p);}else if(p->w>=700&&x>=p->w/2-80&&x<p->w/2+80)switch_space(p,(unsigned long)((x-(p->w/2-80))/32));}else if(e.xbutton.window==p->popup){int x=e.xbutton.x,y=e.xbutton.y;if(e.xbutton.button!=Button1)continue;int action=-1,value=0;if(y>=18&&y<48&&x>=270){platform_toggle(p);continue;}if(y>=66&&y<118){if(x>=20&&x<174&&p->ctl.state.wifi>=0){action=1;value=!p->ctl.state.wifi;}else if(x>=184&&x<340&&p->ctl.state.bluetooth>=0){action=2;value=!p->ctl.state.bluetooth;}}else if(y>=145&&y<175&&x>=24&&x<=336&&p->ctl.state.brightness>=0){action=4;value=(x-24)*100/312;}else if(y>=205&&y<235&&x>=24&&x<=276&&p->ctl.state.volume>=0){action=3;value=(x-24)*100/252;}else if(y>=205&&y<235&&x>=282&&x<340&&p->ctl.state.mute>=0)action=5;else if(y>=280&&y<310){if(x>=24&&x<120)action=7;else if(x>=132&&x<228)action=6;else if(x>=240&&x<336)action=8;}else if(y>=338&&y<368&&x>=22&&x<338){int i=(x-22)/106;if(i<3)platform_set_profile(p,ui_profile_name((ui_profile)i));}else if(y>=380&&y<410&&x>=245)action=0;if(action>=0&&controls_request(&p->ctl,action,value,ConnectionNumber(p->d)))draw(p,p->popup);}}else if(e.type==PropertyNotify&&(e.xproperty.atom==atom(p,"_NET_CLIENT_LIST_STACKING")||e.xproperty.atom==atom(p,"_NET_CLIENT_LIST"))){dock_scan(p->d,p->root,p->apps);draw(p,p->dock);}else if(e.type==PropertyNotify&&(e.xproperty.atom==atom(p,"_NET_CURRENT_DESKTOP")||e.xproperty.atom==atom(p,"_NET_NUMBER_OF_DESKTOPS")||e.xproperty.atom==atom(p,"_NET_ACTIVE_WINDOW")))draw(p,p->panel);}}
+/tmp/a19/pkgtest/platform/x11/x11.c:63: note: adding '-flarge-source-files' will allow for more column-tracking support, at the expense of compilation time and memory
+[ 73%] Building C object CMakeFiles/aurora-platform.dir/platform/x11/wallpaper.c.o
+[ 76%] Building C object CMakeFiles/aurora-platform.dir/platform/x11/dock.c.o
+[ 78%] Building C object CMakeFiles/aurora-platform.dir/platform/x11/launcher.c.o
+[ 80%] Building C object CMakeFiles/aurora-platform.dir/platform/x11/controls.c.o
+[ 85%] Building C object CMakeFiles/aurora-platform.dir/platform/x11/widgets.c.o
+[ 85%] Building C object CMakeFiles/aurora-platform.dir/platform/x11/tray.c.o
+[ 88%] Building C object CMakeFiles/aurora-platform.dir/core/notifications.c.o
+[ 90%] Building C object CMakeFiles/aurora-platform.dir/core/settings.c.o
+[ 92%] Building C object CMakeFiles/aurora-platform.dir/core/motion.c.o
+[ 95%] Linking C static library libaurora-platform.a
+[ 95%] Built target aurora-platform
+[ 97%] Building C object CMakeFiles/aurora-native.dir/core/main.c.o
+[100%] Linking C executable aurora-native
+[100%] Built target aurora-native
+Internal ctest changing into directory: /tmp/tmp.NnElx1tLfS/build
+Test project /tmp/tmp.NnElx1tLfS/build
+      Start  1: integration
+ 1/12 Test  #1: integration ......................   Passed    1.09 sec
+      Start  2: launcher-index
+ 2/12 Test  #2: launcher-index ...................   Passed    0.00 sec
+      Start  3: controls-worker
+ 3/12 Test  #3: controls-worker ..................   Passed    0.83 sec
+      Start  4: xembed-tray
+ 4/12 Test  #4: xembed-tray ......................   Passed    0.85 sec
+      Start  5: notifications-store
+ 5/12 Test  #5: notifications-store ..............   Passed    0.00 sec
+      Start  6: clipboard-store
+ 6/12 Test  #6: clipboard-store ..................   Passed    0.97 sec
+      Start  7: screenshot
+ 7/12 Test  #7: screenshot .......................   Passed    0.97 sec
+      Start  8: settings-persistence
+ 8/12 Test  #8: settings-persistence .............   Passed    1.08 sec
+      Start  9: files-safety
+ 9/12 Test  #9: files-safety .....................   Passed    0.79 sec
+      Start 10: dynamic-palette
+10/12 Test #10: dynamic-palette ..................   Passed    0.00 sec
+      Start 11: motion-engine
+11/12 Test #11: motion-engine ....................   Passed    0.00 sec
+      Start 12: backend-selection
+12/12 Test #12: backend-selection ................   Passed    0.70 sec
+
+100% tests passed, 0 tests failed out of 12
+
+Total Test time (real) =   7.30 sec
+-- Install configuration: "MinSizeRel"
+-- Installing: /tmp/tmp.NnElx1tLfS/pkg/usr/bin/aurora-native
+-- Installing: /tmp/tmp.NnElx1tLfS/pkg/usr/bin/aurora-ctl
+-- Installing: /tmp/tmp.NnElx1tLfS/pkg/usr/share/aurora-native/wallpaper.png
+-- Installing: /tmp/tmp.NnElx1tLfS/pkg/usr/bin/aurora-session
+-- Installing: /tmp/tmp.NnElx1tLfS/pkg/usr/share/aurora-native/autostart.py
+-- Installing: /tmp/tmp.NnElx1tLfS/pkg/usr/bin/aurora-capture
+-- Installing: /tmp/tmp.NnElx1tLfS/pkg/usr/bin/aurora-screenshot
+-- Installing: /tmp/tmp.NnElx1tLfS/pkg/usr/bin/aurora-clipboard
+-- Installing: /tmp/tmp.NnElx1tLfS/pkg/usr/bin/aurora-settings
+-- Installing: /tmp/tmp.NnElx1tLfS/pkg/usr/bin/aurora-files
+-- Installing: /tmp/tmp.NnElx1tLfS/pkg/usr/share/applications/aurora-files.desktop
+-- Installing: /tmp/tmp.NnElx1tLfS/pkg/usr/bin/aurora-backend
+-- Installing: /tmp/tmp.NnElx1tLfS/pkg/usr/share/xsessions/aurora-native.desktop
+-- Installing: /tmp/tmp.NnElx1tLfS/pkg/usr/bin/aurora-doctor
+dpkg-deb: building package 'aurora-native' in '/tmp/a19/pkgtest/dist/aurora-native_0.19.0~alpha1_amd64.deb'.

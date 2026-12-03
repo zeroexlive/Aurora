@@ -1,0 +1,12 @@
+#include "dock.h"
+#include <X11/Xatom.h>
+#include <X11/Xutil.h>
+#include <strings.h>
+#include <unistd.h>
+#include <stdlib.h>
+#include <stdio.h>
+const char *const dock_names[DOCK_COUNT]={"Files","Browser","Terminal","Editor","Settings"};
+static const char *const classes[DOCK_COUNT][7]={{"AuroraFiles","Thunar","org.gnome.Nautilus","nautilus","pcmanfm","dolphin",NULL},{"firefox","Chromium","chromium-browser","Google-chrome","Brave-browser",NULL},{"Xfce4-terminal","XTerm","kitty","Alacritty","org.gnome.Terminal",NULL},{"Mousepad","Geany","gedit","Kate","Code",NULL},{"Xfce4-settings-manager","gnome-control-center","systemsettings",NULL}};
+int dock_hit(int x,int y){if(x<12||x>=DOCK_WIDTH-12||y<5||y>=DOCK_HEIGHT)return -1;int i=(x-12)/65;return i<DOCK_COUNT?i:-1;}
+void dock_scan(Display*d,Window root,Window *wins){for(int i=0;i<DOCK_COUNT;i++)wins[i]=None;Atom t;int f;unsigned long n,a;unsigned char*data=NULL;if(XGetWindowProperty(d,root,XInternAtom(d,"_NET_CLIENT_LIST_STACKING",False),0,4096,False,XA_WINDOW,&t,&f,&n,&a,&data)!=Success||!data||f!=32){if(data)XFree(data);return;}for(unsigned long k=0;k<n;k++){Window w=((Window*)data)[k];XClassHint c={0};if(!XGetClassHint(d,w,&c))continue;for(int i=0;i<DOCK_COUNT;i++)for(int j=0;classes[i][j];j++)if((c.res_class&&!strcasecmp(c.res_class,classes[i][j]))||(c.res_name&&!strcasecmp(c.res_name,classes[i][j])))wins[i]=w;if(c.res_name)XFree(c.res_name);if(c.res_class)XFree(c.res_class);}XFree(data);}
+bool dock_activate(Display*d,Window root,Window win,int i){if(i<0||i>=DOCK_COUNT)return false;if(win){XEvent e={0};e.xclient.type=ClientMessage;e.xclient.window=win;e.xclient.message_type=XInternAtom(d,"_NET_ACTIVE_WINDOW",False);e.xclient.format=32;e.xclient.data.l[0]=2; e.xclient.data.l[1]=CurrentTime;XSendEvent(d,root,False,SubstructureRedirectMask|SubstructureNotifyMask,&e);XFlush(d);return true;}pid_t child=fork();if(child<0)return false;if(child==0){close(ConnectionNumber(d));switch(i){case 0:{const char*h=getenv("HOME");execlp("aurora-files","aurora-files",h?h:"/",(char*)NULL);execlp("xdg-open","xdg-open",h?h:"/",(char*)NULL);break;}case 1:execlp("x-www-browser","x-www-browser",(char*)NULL);break;case 2:execlp("x-terminal-emulator","x-terminal-emulator",(char*)NULL);break;case 3:execlp("mousepad","mousepad",(char*)NULL);execlp("geany","geany",(char*)NULL);break;case 4:execlp("aurora-settings","aurora-settings",(char*)NULL);execlp("xfce4-settings-manager","xfce4-settings-manager",(char*)NULL);break;}perror("Aurora Dock: application unavailable");_exit(127);}return true;}

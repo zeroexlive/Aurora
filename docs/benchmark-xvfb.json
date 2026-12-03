@@ -1,0 +1,23 @@
+{
+  "startup_ms": 65,
+  "display": "Xvfb 1280x800x24, no WM",
+  "sample_seconds": 5.0,
+  "core_only": true,
+  "results": [
+    {
+      "profile": "lite",
+      "rss_kib": 6532,
+      "cpu_percent": 0.0
+    },
+    {
+      "profile": "balanced",
+      "rss_kib": 6532,
+      "cpu_percent": 0.0
+    },
+    {
+      "profile": "ultra",
+      "rss_kib": 6532,
+      "cpu_percent": 0.0
+    }
+  ]
+}

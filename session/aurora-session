@@ -1,0 +1,53 @@
+#!/bin/sh
+# A separate session supervisor, no changes to XFCE configuration.
+set -eu
+[ "$(id -u)" != 0 ] || exit 1
+[ -n "${DISPLAY:-}" ] || { echo 'X11 DISPLAY required' >&2; exit 1; }
+[ -n "${XDG_RUNTIME_DIR:-}" ] || { echo 'XDG_RUNTIME_DIR required' >&2; exit 1; }
+export XDG_CURRENT_DESKTOP=Aurora XDG_SESSION_DESKTOP=aurora DESKTOP_SESSION=aurora
+bindir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+export PATH="$bindir:$PATH"
+sharedir="$bindir/../share/aurora-native"
+export AURORA_WALLPAPER="${AURORA_WALLPAPER:-$sharedir/wallpaper.png}"
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ "${AURORA_SESSION_BUS_STARTED:-}" != 1 ]; then
+ export AURORA_SESSION_BUS_STARTED=1
+ exec dbus-run-session -- "$0" "$@"
+fi
+# Refuse to take over an already running window manager.
+if xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -Eq 'window id # 0x[1-9a-fA-F]'; then
+ echo 'Existing window manager detected; use a separate login or Xephyr.' >&2; exit 1
+fi
+command -v aurora-native >/dev/null
+command -v aurora-ctl >/dev/null
+wm=${AURORA_WM:-openbox}
+case "$wm" in xfwm4|openbox) ;; *) echo 'Unsupported WM' >&2; exit 1;; esac
+command -v "$wm" >/dev/null
+# A private runtime namespace prevents collisions with another Aurora session.
+runtime=$(mktemp -d "$XDG_RUNTIME_DIR/aurora-session.XXXXXX")
+export AURORA_IPC_RUNTIME="$runtime"
+wp= sp= ap=
+cleanup(){ trap - EXIT INT TERM HUP; for p in "$ap" "$sp" "$wp"; do [ -z "$p" ] || kill "$p" 2>/dev/null || :; done; for p in "$ap" "$sp" "$wp"; do [ -z "$p" ] || wait "$p" 2>/dev/null || :; done; rm -rf -- "$runtime"; }
+trap cleanup EXIT
+trap 'exit 0' INT TERM HUP
+if [ "$wm" = xfwm4 ]; then xfwm4 --sm-client-disable --compositor=off & else openbox & fi
+wp=$!
+i=0
+while ! xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -Eq 'window id # 0x[1-9a-fA-F]'; do
+ kill -0 "$wp" 2>/dev/null || exit 1
+ i=$((i+1)); [ "$i" -lt 50 ] || { echo 'WM startup timed out' >&2; exit 1; }; sleep .1
+done
+# Autostart opt-in for nested tests; enabled by display-manager entry.
+if [ "${1:-}" = --autostart ]; then python3 "$sharedir/autostart.py" & ap=$!; fi
+attempt=0
+while :; do
+ aurora-native --desktop & sp=$!
+ # Monitor both children; no global pkill.
+ while kill -0 "$sp" 2>/dev/null && kill -0 "$wp" 2>/dev/null; do sleep .3; done
+ if ! kill -0 "$wp" 2>/dev/null; then exit 1; fi
+ rc=0; wait "$sp" || rc=$?; sp=
+ [ "$rc" != 0 ] || exit 0
+ attempt=$((attempt+1)); [ "$attempt" -lt 3 ] || exit "$rc"
+ # Only this private socket can be stale after a crash.
+ rm -f -- "$runtime/aurora-native/control.sock"
+ sleep 1
+done

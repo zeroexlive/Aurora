@@ -1,0 +1,130 @@
+#include "aurora_ui.h"
+#include "design_tokens.h"
+#include "dock.h"
+#include <X11/Xutil.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#ifdef AURORA_CUI
+#include <cui/cui.h>
+#include <cui/cui_render.h>
+#endif
+struct aurora_ui { Display*d; Window w; int width,height; GC gc; Pixmap buffer; Visual *visual;
+#ifndef AURORA_CUI
+ XFontStruct *small,*large;
+#endif
+#ifdef AURORA_CUI
+ cui_ctx *ctx; cui_sw_renderer *renderer; unsigned char *pixels; XImage *image;
+#endif
+};
+static unsigned long channel(unsigned v,unsigned long mask){if(!mask)return 0;unsigned shift=0;while(!(mask&1)){mask>>=1;shift++;}return ((v*mask+127)/255)<<shift;}
+static unsigned long pixel(aurora_ui*u,uint32_t c){return channel((c>>16)&255,u->visual->red_mask)|channel((c>>8)&255,u->visual->green_mask)|channel(c&255,u->visual->blue_mask);}
+#ifndef AURORA_CUI
+static void ink(aurora_ui*u,uint32_t c){XSetForeground(u->d,u->gc,pixel(u,c));}
+#endif
+static void rect(aurora_ui*u,int x,int y,int w,int h,int r,uint32_t c){if(w<=0||h<=0)return;if(r>w/2)r=w/2;if(r>h/2)r=h/2;
+#ifdef AURORA_CUI
+ cui_draw_rect(u->ctx,(cui_rect){x,y,w,h},(cui_corners){r,r,r,r},CUI_RGB(c));
+#else
+ ink(u,c); if(!r){XFillRectangle(u->d,u->buffer,u->gc,x,y,(unsigned)w,(unsigned)h);return;}int a=2*r;XFillRectangle(u->d,u->buffer,u->gc,x+r,y,(unsigned)(w-a),(unsigned)h);XFillRectangle(u->d,u->buffer,u->gc,x,y+r,(unsigned)w,(unsigned)(h-a));XFillArc(u->d,u->buffer,u->gc,x,y,a,a,0,360*64);XFillArc(u->d,u->buffer,u->gc,x+w-a,y,a,a,0,360*64);XFillArc(u->d,u->buffer,u->gc,x,y+h-a,a,a,0,360*64);XFillArc(u->d,u->buffer,u->gc,x+w-a,y+h-a,a,a,0,360*64);
+#endif
+}
+static void label(aurora_ui*u,int x,int y,int size,uint32_t c,const char*s){
+#ifdef AURORA_CUI
+ cui_draw_text(u->ctx,CUI_FONT_MEDIUM,(float)size,(cui_vec2){x,y},CUI_RGB(c),s,(int)strlen(s));
+#else
+ XFontStruct *font=size>=20?u->large:u->small;if(font)XSetFont(u->d,u->gc,font->fid);ink(u,c);XDrawString(u->d,u->buffer,u->gc,x,y+(font?font->ascent:12),s,(int)strlen(s));
+#endif
+}
+/* Small vector pictograms, shared by the Xlib and CUI drawing paths.
+ * Coordinates are normalized to a 24-point icon grid. */
+static void icon_box(aurora_ui*u,int x,int y,int z,int a,int b,int w,int h,int r,uint32_t c){
+ rect(u,x+a*z/24,y+b*z/24,(w*z+23)/24,(h*z+23)/24,r*z/24,c);
+}
+static void icon_line(aurora_ui*u,int x,int y,int z,int a,int b,int d,int e,uint32_t c){
+ int dx=abs(d-a),dy=abs(e-b),n=dx>dy?dx:dy;if(!n)n=1;
+ for(int k=0;k<=n;k++)icon_box(u,x,y,z,a+(d-a)*k/n,b+(e-b)*k/n,2,2,1,c);
+}
+static void pictogram(aurora_ui*u,int x,int y,int z,int kind,uint32_t fg,uint32_t bg){
+ #define B(a,b,w,h,r,c) icon_box(u,x,y,z,a,b,w,h,r,c)
+ #define L(a,b,d,e) icon_line(u,x,y,z,a,b,d,e,fg)
+ switch(kind){
+ case 0: B(2,5,9,6,2,fg);B(2,8,20,13,3,fg);B(4,10,16,2,1,bg);break;
+ case 1: B(2,2,20,20,10,fg);B(4,4,16,16,8,bg);B(8,3,8,18,4,fg);B(10,4,4,16,2,bg);B(3,10,18,2,1,fg);break;
+ case 2: B(1,3,22,18,4,fg);B(3,5,18,14,2,bg);L(6,8,10,12);L(10,12,6,16);B(13,15,5,2,1,fg);break;
+ case 3: L(8,5,2,11);L(2,11,8,17);L(15,5,21,11);L(21,11,15,17);L(13,4,10,19);break;
+ case 4: B(3,3,18,18,6,fg);B(0,9,24,6,2,fg);B(9,0,6,24,2,fg);B(7,7,10,10,5,bg);B(10,10,4,4,2,fg);break;
+ case 5: B(2,3,20,18,3,fg);B(4,5,16,14,1,bg);B(6,6,4,4,2,fg);L(5,17,11,11);L(11,11,15,15);L(15,15,19,10);break;
+ case 6: B(9,4,3,15,1,fg);B(9,4,12,3,1,fg);B(18,4,3,12,1,fg);B(3,15,9,7,4,fg);B(12,12,9,7,4,fg);break;
+ case 7: B(3,2,18,20,3,fg);B(5,7,14,13,1,bg);for(int j=0;j<3;j++)B(7,9+j*3,10,1,0,fg);break;
+ default: for(int j=0;j<4;j++)B(3+j%2*10,3+j/2*10,8,8,2,fg);break;
+ }
+ #undef B
+ #undef L
+}
+static int category_icon(const char *c){
+ if(!strcmp(c,"Network"))return 1;
+ if(!strcmp(c,"Development"))return 3;
+ if(!strcmp(c,"System")||!strcmp(c,"Settings"))return 4;
+ if(!strcmp(c,"Graphics"))return 5;
+ if(!strcmp(c,"AudioVideo"))return 6;
+ if(!strcmp(c,"Office"))return 7;
+ return 8;
+}
+static void panel(aurora_ui*u,int x,int y,int w,int h,int r,ui_profile p){if(p!=UI_LITE)rect(u,x+2,y+3,w,h,r,AURORA_SHADOW);rect(u,x,y,w,h,r,AURORA_BORDER);rect(u,x+1,y+1,w-2,h-2,r>1?r-1:0,AURORA_SURFACE);}
+static void pill(aurora_ui*u,int x,int y,int w,int h,const char*s,bool active){rect(u,x,y,w,h,h/2,active?AURORA_PRIMARY:AURORA_TONAL);label(u,x+12,y+7,13,active?AURORA_TEXT:AURORA_INK,s);}
+const char *ui_profile_name(ui_profile p){return p==UI_LITE?"lite":p==UI_ULTRA?"ultra":"balanced";}
+const char *ui_backend(void){
+#ifdef AURORA_CUI
+ return "cui-software";
+#else
+ return "xlib";
+#endif
+}
+static void paint(aurora_ui*u,ui_surface s,const ui_state*st){int w=u->width,h=u->height;char clock[48],space[40];time_t now=time(NULL);struct tm t;localtime_r(&now,&t);strftime(clock,sizeof clock,"%a %d %b   %H:%M",&t);snprintf(space,sizeof space,"Workspace %lu",st->workspace+1);
+ rect(u,0,0,w,h,0,AURORA_BG);
+ if(s==UI_PANEL){rect(u,0,0,w,h,0,AURORA_SHADOW);rect(u,0,h-1,w,1,0,AURORA_BORDER);rect(u,8,4,28,28,10,AURORA_PRIMARY);pictogram(u,12,8,20,8,AURORA_TONAL,AURORA_PRIMARY);label(u,45,9,15,AURORA_TEXT,"Aurora");if(w>=700){char title[24];snprintf(title,sizeof title,"%.22s",st->active);label(u,112,9,13,AURORA_MUTED,title);int x=w/2-80;unsigned long n=st->count>5?5:st->count;for(unsigned long i=0;i<n;i++){rect(u,x+(int)i*32,7,28,22,11,i==st->workspace?AURORA_PRIMARY:AURORA_SURFACE);char num[8];snprintf(num,sizeof num,"%lu",i+1);label(u,x+(int)i*32+10,10,12,AURORA_TEXT,num);}label(u,w-270,10,13,AURORA_TEXT,clock);}else if(w>=420)label(u,w-270,10,13,AURORA_TEXT,clock);pill(u,w-96,4,88,28,"Controls",st->popup);}
+
+ else if(s==UI_DOCK){panel(u,3,3,w-7,h-7,24,st->profile);const uint32_t colors[]={0xE5B85F,0x68B7ED,0x78C7A8,0xC89CF2,0xC5C9E9};for(int i=0;i<DOCK_COUNT;i++){int x=12+i*65;int size=st->dock_sizes[i]?st->dock_sizes[i]:40;rect(u,x+(65-size)/2,8+(48-size)/2,size,size,13,colors[i]);pictogram(u,x+(65-size)/2+size/5,8+(48-size)/2+size/5,size*3/5,i,0x263044,colors[i]);const char*names[]={"Files","Web","Term","Edit","Setup"};label(u,x+9,57,12,AURORA_TEXT,names[i]);if(st->running&(1u<<i))rect(u,x+29,73,7,4,2,AURORA_TONAL);}}
+ else if(s==UI_LAUNCHER){panel(u,5,5,w-12,h-12,24,st->profile);label(u,24,18,24,AURORA_TEXT,"Applications");pill(u,w-100,18,76,30,"Close",false);rect(u,24,62,w-48,36,18,AURORA_BG);char search[112];snprintf(search,sizeof search,"Search: %.85s",st->query);rect(u,35,72,12,12,6,AURORA_MUTED);rect(u,37,74,8,8,4,AURORA_BG);icon_line(u,32,69,24,12,12,17,17,AURORA_MUTED);label(u,56,72,15,AURORA_TEXT,search);int cw=(w-60)/3,ch=(h-155)/4;const uint32_t cols[]={0xE5B85F,0x68B7ED,0x78C7A8,0xC89CF2,0xC5C9E9};for(int i=0;i<LAUNCH_PAGE;i++){const launch_app*a=st->entries[i];if(!a)continue;int x=24+(i%3)*cw,y=108+(i/3)*ch;rect(u,x,y,cw-8,ch-6,16,AURORA_BG);int iz=ch>=85?48:34;rect(u,x+12,y+10,iz,iz,12,cols[i%5]);pictogram(u,x+12+iz/5,y+10+iz/5,iz*3/5,category_icon(a->category),0x263044,cols[i%5]);char name[24];int cap=(cw-iz-36)/7;if(cap<1)cap=1;if(cap>21)cap=21;snprintf(name,sizeof name,"%.*s",cap,a->name);label(u,x+iz+20,y+12,13,AURORA_TEXT,name);label(u,x+iz+20,y+32,12,AURORA_MUTED,a->category);}char count[96];snprintf(count,sizeof count,"%zu apps  |  Page %zu / %zu",st->total,st->offset/LAUNCH_PAGE+1,st->total?(st->total+LAUNCH_PAGE-1)/LAUNCH_PAGE:1);label(u,24,h-33,13,AURORA_TEXT,count);pill(u,w-174,h-42,70,30,"Prev",false);pill(u,w-98,h-42,70,30,"Next",false);}
+ else if(s==UI_POPUP){panel(u,5,5,w-12,h-12,24,st->profile);label(u,22,18,24,AURORA_TEXT,"Control Center");pill(u,270,18,70,30,"Close",false);const control_state*c=&st->controls;char b[128];rect(u,20,66,154,52,16,c->wifi==1?AURORA_PRIMARY:AURORA_BG);label(u,32,74,15,AURORA_TEXT,"Wi-Fi");label(u,32,95,13,AURORA_MUTED,c->wifi<0?"Unavailable":c->wifi?"On":"Off");rect(u,184,66,156,52,16,c->bluetooth==1?AURORA_PRIMARY:AURORA_BG);label(u,196,74,15,AURORA_TEXT,"Bluetooth");label(u,196,95,13,AURORA_MUTED,c->bluetooth<0?"Unavailable":c->bluetooth?"On":"Off");snprintf(b,sizeof b,"Brightness: %s",c->brightness<0?"Unavailable":"");if(c->brightness>=0)snprintf(b,sizeof b,"Brightness: %d%%",c->brightness);label(u,24,126,13,AURORA_TEXT,b);rect(u,24,145,312,30,15,AURORA_BG);if(c->brightness>=0)rect(u,24,145,312*(c->brightness>100?100:c->brightness)/100,30,15,AURORA_TONAL);snprintf(b,sizeof b,"Volume: %s",c->volume<0?"Unavailable":"");if(c->volume>=0)snprintf(b,sizeof b,"Volume: %d%%",c->volume);label(u,24,186,13,AURORA_TEXT,b);rect(u,24,205,252,30,15,AURORA_BG);if(c->volume>=0)rect(u,24,205,252*(c->volume>100?100:c->volume)/100,30,15,AURORA_TONAL);pill(u,282,205,58,30,c->mute==1?"Sound":"Mute",c->mute==1);label(u,24,246,13,AURORA_MUTED,"Now playing");snprintf(b,sizeof b,"%.40s",c->media);label(u,24,262,13,AURORA_TEXT,b);pill(u,24,280,96,30,"Previous",false);pill(u,132,280,96,30,"Play/Pause",true);pill(u,240,280,96,30,"Next",false);label(u,22,320,13,AURORA_TEXT,"Performance profile");for(int i=0;i<3;i++)pill(u,22+i*106,338,100,30,ui_profile_name((ui_profile)i),st->profile==(ui_profile)i);if(c->battery>=0)snprintf(b,sizeof b,"Battery %d%%",c->battery);else strcpy(b,"Battery unavailable");label(u,22,383,12,AURORA_MUTED,st->busy?"Working...":b);pill(u,245,380,95,30,"Refresh",false);}
+
+ else {for(int y=0;y<h;y+=8){unsigned k=(unsigned)(y*100/(h?h:1));uint32_t c=((52+k/2)<<16)|((34+k/5)<<8)|(102+k/2);rect(u,0,y,w,8,0,c);}panel(u,24,64,w>360?300:w-48,116,AURORA_RADIUS,st->profile);label(u,42,80,13,AURORA_MUTED,"AURORA NATIVE");label(u,42,105,24,AURORA_TEXT,clock);label(u,42,148,13,AURORA_TEXT,"Desktop surface  /  0.20");}
+}
+#ifdef AURORA_CUI
+typedef struct {aurora_ui*u;ui_surface s;ui_state st;} paint_args;
+static void paint_cb(cui_ctx *ctx,cui_rect r,void *data){(void)ctx;(void)r;paint_args*a=data;paint(a->u,a->s,&a->st);}
+#endif
+aurora_ui *ui_create(Display*d,Window w,int width,int height){aurora_ui*u=calloc(1,sizeof*u);if(!u)return NULL;u->d=d;u->w=w;u->width=width;u->height=height;int screen=DefaultScreen(d);u->visual=DefaultVisual(d,screen);if(u->visual->class!=TrueColor){free(u);return NULL;}u->gc=XCreateGC(d,w,0,NULL);
+#ifdef AURORA_CUI
+ u->renderer=cui_sw_create();if(!u->renderer)goto fail;cui_sw_set_threads(u->renderer,1);u->ctx=cui_create(&(cui_ctx_desc){.renderer=cui_sw_iface(u->renderer),.theme=CUI_THEME_DARK,.accent=CUI_ACCENT_VIOLET});if(!u->ctx)goto fail;u->pixels=calloc((size_t)width*height,4);if(!u->pixels)goto fail;u->image=XCreateImage(d,u->visual,(unsigned)DefaultDepth(d,screen),ZPixmap,0,NULL,width,height,32,0);if(!u->image)goto fail;u->image->data=calloc((size_t)u->image->bytes_per_line,height);if(!u->image->data)goto fail;
+#else
+ u->buffer=XCreatePixmap(d,w,width,height,(unsigned)DefaultDepth(d,screen));u->small=XLoadQueryFont(d,"7x13");u->large=XLoadQueryFont(d,"10x20");
+#endif
+ return u;
+#ifdef AURORA_CUI
+ fail:ui_destroy(u);return NULL;
+#endif
+}
+void ui_destroy(aurora_ui*u){if(!u)return;
+#ifdef AURORA_CUI
+ if(u->image)XDestroyImage(u->image);
+ free(u->pixels);
+ if(u->ctx)cui_destroy(u->ctx);
+ if(u->renderer)cui_sw_destroy(u->renderer);
+#endif
+ #ifndef AURORA_CUI
+ if(u->small)XFreeFont(u->d,u->small);
+ if(u->large)XFreeFont(u->d,u->large);
+#endif
+ if(u->buffer)XFreePixmap(u->d,u->buffer);
+ if(u->gc)XFreeGC(u->d,u->gc);
+ free(u);}
+void ui_render(aurora_ui*u,ui_surface s,const ui_state*st){if(!u)return;
+#ifdef AURORA_CUI
+ cui_set_viewport(u->ctx,u->width,u->height,1);cui_begin_frame(u->ctx,0.016f);paint_args a={u,s,*st};cui_canvas(u->ctx,"surface",CUI_PX(u->width),CUI_PX(u->height),paint_cb,&a,sizeof a);cui_end_frame(u->ctx);cui_sw_render(u->renderer,cui_get_draw_data(u->ctx),u->pixels,u->width,u->height,u->width*4,CUI_SW_RGBA);for(int y=0;y<u->height;y++)for(int x=0;x<u->width;x++){unsigned char*p=u->pixels+4*((size_t)y*u->width+x);XPutPixel(u->image,x,y,pixel(u,((uint32_t)p[0]<<16)|((uint32_t)p[1]<<8)|p[2]));}XPutImage(u->d,u->w,u->gc,u->image,0,0,0,0,u->width,u->height);
+#else
+ paint(u,s,st);XCopyArea(u->d,u->buffer,u->w,u->gc,0,0,u->width,u->height,0,0);
+#endif
+}

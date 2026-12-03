@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""User-facing settings CLI; core applies and persists supported preferences."""
+import argparse
+import os
+import pathlib
+import subprocess
+import sys
+
+VALUES = {'profile': ('lite', 'balanced', 'ultra'),
+          'wallpaper': ('fill', 'fit', 'stretch', 'center'),
+          'widgets': ('on', 'off'), 'dnd': ('on', 'off'), 'theme': ('light', 'dark'), 'accent': ('auto',), 'motion': ('on', 'off')}
+DEFAULTS = dict(profile='balanced', wallpaper='fill', widgets='on', dnd='off', theme='dark', accent='auto', motion='on')
+
+def valid(key, value):
+    return value in VALUES[key] or (key == "accent" and len(value)==6 and all(c in "0123456789abcdefABCDEF" for c in value))
+
+def saved():
+    base = os.environ.get('XDG_CONFIG_HOME', '')
+    root = pathlib.Path(base) if base.startswith('/') else pathlib.Path.home()/'.config'
+    result = DEFAULTS.copy()
+    for key, allowed in VALUES.items():
+        try:
+            path = root/'aurora-native'/key
+            if path.is_symlink() or not path.is_file():
+                continue
+            with path.open('r', encoding='ascii') as f:
+                value = f.read(32).rstrip('\n')
+            if valid(key, value):
+                result[key] = value
+        except (OSError, UnicodeError):
+            pass
+    return result
+
+def apply(key, value):
+    cmd = ['notifications', 'dnd-'+value] if key == 'dnd' else [key, value]
+    ctl = pathlib.Path(__file__).resolve().with_name('aurora-ctl')
+    return subprocess.run([str(ctl) if ctl.exists() else 'aurora-ctl', *cmd], check=False).returncode
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest='command', required=True)
+    sub.add_parser('show', help='show saved preferences')
+    p = sub.add_parser('set', help='apply a setting to the running shell')
+    p.add_argument('key', choices=VALUES); p.add_argument('value')
+    sub.add_parser('reset', help='apply defaults to the running shell')
+    a = parser.parse_args()
+    if a.command == 'show':
+        for k, v in saved().items(): print(f'{k}={v}')
+        return 0
+    if a.command == 'set':
+        if not valid(a.key, a.value): parser.error('allowed: '+', '.join(VALUES[a.key]))
+        return apply(a.key, a.value)
+    return int(any([apply(k, v) for k, v in DEFAULTS.items()]))
+
+if __name__ == '__main__':
+    try: sys.exit(main())
+    except OSError as e: sys.exit(str(e))

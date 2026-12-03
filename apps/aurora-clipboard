@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+import os, sys, sqlite3, hashlib, subprocess, time, selectors, fcntl, struct
+from pathlib import Path
+os.umask(0o077)
+ROOT=Path(os.environ.get('XDG_DATA_HOME',Path.home()/'.local/share'))/'aurora-native'/'clipboard'
+MAX=8*1024*1024
+
+def db():
+    ROOT.mkdir(mode=0o700,parents=True,exist_ok=True)
+    c=sqlite3.connect(ROOT/'history.sqlite',timeout=5)
+    c.execute('PRAGMA secure_delete=ON')
+    c.execute('CREATE TABLE IF NOT EXISTS clips(id INTEGER PRIMARY KEY, kind TEXT, data BLOB, digest TEXT UNIQUE, touched INTEGER, pinned INTEGER DEFAULT 0)')
+    return c
+
+def prune(c):
+    c.execute('DELETE FROM clips WHERE pinned=0 AND touched<?',(int(time.time())-7*86400,))
+    c.execute('DELETE FROM clips WHERE pinned=0 AND id NOT IN (SELECT id FROM clips WHERE pinned=0 ORDER BY touched DESC,id DESC LIMIT 100)')
+    while c.execute('SELECT coalesce(sum(length(data)),0) FROM clips').fetchone()[0]>64*1024*1024:
+        row=c.execute('SELECT id FROM clips WHERE pinned=0 ORDER BY touched,id LIMIT 1').fetchone()
+        if not row: break
+        c.execute('DELETE FROM clips WHERE id=?',row)
+
+def read_target(target,limit):
+    p=subprocess.Popen(['xclip','-selection','clipboard','-o','-t',target],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+    out=bytearray(); end=time.monotonic()+2
+    try:
+        with selectors.DefaultSelector() as sel:
+            sel.register(p.stdout,selectors.EVENT_READ)
+            while True:
+                left=end-time.monotonic()
+                if left<=0 or not sel.select(left): return None
+                b=os.read(p.stdout.fileno(),min(65536,limit+1-len(out)))
+                if not b: break
+                out.extend(b)
+                if len(out)>limit:return None
+        if p.wait(timeout=max(.01,end-time.monotonic())):return None
+        return bytes(out)
+    finally:
+        if p.poll() is None:p.kill();p.wait()
+        p.stdout.close()
+
+def valid_png(data):
+    if len(data)<24 or data[:8]!=b'\x89PNG\r\n\x1a\n' or data[12:16]!=b'IHDR':return False
+    w,h=struct.unpack('>II',data[16:24]);return 0<w<=8192 and 0<h<=8192 and w*h<=16000000
+
+def store(c,kind,data):
+    if kind not in ('text','image') or not data or len(data)>MAX or (kind=='image' and not valid_png(data)):return False
+    if kind=='text':
+        if len(data)>65536 or b'\x00' in data:return False
+        try:data.decode('utf-8')
+        except UnicodeError:return False
+    digest=hashlib.sha256(kind.encode()+data).hexdigest()
+    pinned=c.execute('SELECT coalesce(sum(length(data)),0) FROM clips WHERE pinned=1 AND digest<>?',(digest,)).fetchone()[0]
+    if pinned+len(data)>64*1024*1024:return False
+    c.execute('INSERT INTO clips(kind,data,digest,touched) VALUES(?,?,?,?) ON CONFLICT(digest) DO UPDATE SET touched=excluded.touched',(kind,data,digest,int(time.time())))
+    prune(c);c.commit();return True
+
+def capture(c,last=None):
+    if (ROOT/'private').exists():return False
+    targets=read_target('TARGETS',16384)
+    if not targets:return False
+    ts=targets.split()
+    if any(t in ts for t in (b'x-kde-passwordManagerHint',b'application/x-keepassxc',b'org.nspasteboard.ConcealedType')):return False
+    kind,target,limit=('image','image/png',MAX) if b'image/png' in ts else ('text','UTF8_STRING',65536)
+    if target.encode() not in ts:return False
+    data=read_target(target,limit)
+    if not data or (ROOT/'private').exists():return False
+    if last is not None:
+        digest=hashlib.sha256(kind.encode()+data).hexdigest()
+        if last[0]==digest:return False
+        last[0]=digest
+    return store(c,kind,data)
+
+def copy(c,i):
+    row=c.execute('SELECT kind,data FROM clips WHERE id=?',(i,)).fetchone()
+    if not row:return False
+    p=subprocess.run(['xclip','-selection','clipboard','-i','-t','image/png' if row[0]=='image' else 'UTF8_STRING'],input=row[1],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=4)
+    return p.returncode==0
+
+def main():
+    if len(sys.argv)<2:
+        print('usage: aurora-clipboard capture|list|copy ID|pin ID|delete ID|private|resume|clear|status');return 2
+    c=db(); cmd=sys.argv[1];i=int(sys.argv[2]) if len(sys.argv)>2 and cmd in ('copy','pin','delete','preview') else 0
+    if cmd=='list':
+        prune(c);c.commit()
+        for id,k,d,p,t in c.execute('SELECT id,kind,data,pinned,touched FROM clips ORDER BY pinned DESC,touched DESC,id DESC'):
+            label=(d.decode('utf-8','replace')[:220] if k=='text' else 'PNG image — %d KiB'%(len(d)//1024))
+            print(f'{id}\t{k}\t{p}\t'+''.join(ch if ch.isprintable() else ' ' for ch in label))
+    elif cmd=='capture':return 0 if capture(c) else 1
+    elif cmd=='copy':return 0 if copy(c,i) else 1
+    elif cmd=='pin':c.execute('UPDATE clips SET pinned=1-pinned WHERE id=?',(i,));c.commit()
+    elif cmd=='delete':c.execute('DELETE FROM clips WHERE id=?',(i,));c.commit()
+    elif cmd=='clear':
+        if '--confirm' not in sys.argv: print('Use clear --confirm');return 2
+        (ROOT/'record').unlink(missing_ok=True);(ROOT/'private').touch()
+        c.execute('DELETE FROM clips');c.commit();c.execute('VACUUM')
+    elif cmd=='preview':
+        row=c.execute("SELECT data FROM clips WHERE id=? AND kind='image'",(i,)).fetchone()
+        if not row:return 1
+        import tempfile
+        with tempfile.NamedTemporaryFile(dir=ROOT,suffix='.png',delete=False) as f:f.write(row[0]);print(f.name)
+    elif cmd=='private':(ROOT/'private').touch();(ROOT/'record').unlink(missing_ok=True)
+    elif cmd=='resume':(ROOT/'private').unlink(missing_ok=True)
+    elif cmd=='status':print('Private' if (ROOT/'private').exists() else 'Manual capture')
+    else:return 2
+    return 0
+if __name__=='__main__':
+    try:sys.exit(main())
+    except (OSError,sqlite3.Error,subprocess.SubprocessError,ValueError) as e:print(str(e),file=sys.stderr);sys.exit(1)

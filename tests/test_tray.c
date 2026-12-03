@@ -1,0 +1,7 @@
+#include <X11/Xlib.h>
+#include <X11/Xatom.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+static Window parent(Display*d,Window w){Window r,p,*kids=NULL;unsigned n;if(!XQueryTree(d,w,&r,&p,&kids,&n))return None;if(kids)XFree(kids);return p;}
+int main(void){Display*d=XOpenDisplay(NULL);if(!d)return 1;Window root=DefaultRootWindow(d);char name[64];snprintf(name,sizeof name,"_NET_SYSTEM_TRAY_S%d",DefaultScreen(d));Atom sel=XInternAtom(d,name,False),info=XInternAtom(d,"_XEMBED_INFO",False);Window owner=None;for(int i=0;i<100&&!owner;i++){owner=XGetSelectionOwner(d,sel);if(!owner)usleep(20000);}if(!owner)return 2;Window w=XCreateSimpleWindow(d,root,0,0,16,16,0,0,0xffffff);unsigned long data[]={0,1};XChangeProperty(d,w,info,info,32,PropModeReplace,(unsigned char*)data,2);XEvent e={0};e.xclient.type=ClientMessage;e.xclient.window=owner;e.xclient.message_type=XInternAtom(d,"_NET_SYSTEM_TRAY_OPCODE",False);e.xclient.format=32;e.xclient.data.l[2]=(long)w;XSendEvent(d,owner,False,NoEventMask,&e);XFlush(d);for(int i=0;i<100&&parent(d,w)!=owner;i++)usleep(20000);if(parent(d,w)!=owner)return 3;XWindowAttributes at;if(!XGetWindowAttributes(d,w,&at)||at.width!=24||at.height!=24)return 4;puts("DOCKED");fflush(stdout);for(int i=0;i<200&&XGetSelectionOwner(d,sel)==owner;i++)usleep(20000);if(XGetSelectionOwner(d,sel)==owner||parent(d,w)!=root)return 5;XDestroyWindow(d,w);XCloseDisplay(d);puts("SURVIVED");return 0;}

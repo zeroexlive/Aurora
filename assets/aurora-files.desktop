@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Aurora Files
+Comment=Native lightweight file browser
+Exec=aurora-files %f
+TryExec=aurora-files
+Icon=system-file-manager
+Categories=System;FileManager;Utility;
+Terminal=false

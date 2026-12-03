@@ -1,0 +1,76 @@
+# Aurora Native roadmap
+
+Derived from the v0.20 handoff in `AGENTS.md` and the baseline audit in
+`docs/AUDIT.md`. A milestone is done only when its exit gate is
+verified with builds, tests and, for UI work, real screenshots.
+
+## 0.20.1 — Rendering and typography (current)
+
+- AUR-101: Reproducible builds. Strict Xlib baseline plus separate
+  GIO, Wayland and CUI v1.5.0 builds, with feature availability
+  reported explicitly instead of silently skipped.
+  Acceptance: configure/build/test logs recorded per variant.
+- AUR-102: Compile and run the real CUI integration; keep the Xlib
+  fallback working. Acceptance: both renderers run in a nested
+  display; fallback verified by disabling CUI.
+- AUR-103: Anti-aliased typography with measured truncation and
+  UTF-8 handling, replacing bitmap-style text where the renderer
+  allows. Acceptance: screenshot checks at 1280x800 and 1920x1080,
+  truncation tests.
+- AUR-104: Freedesktop icon-theme lookup with procedural fallback.
+  Acceptance: real application icons in launcher and dock when a
+  theme provides them; bounded cache.
+- AUR-105: Rounded native surface clipping with hit regions matching
+  the visible shape, degrading cleanly without a compositor.
+  Acceptance: input checks on corners, no global blur.
+- AUR-106: Replace shell execution in controls with direct argv
+  execution. Acceptance: controls-worker tests still pass, no
+  `system`/`popen` left in `platform/x11/controls.c`.
+
+Exit gate: strict Xlib and CUI builds, nested window-manager
+screenshots, actual input checks, fallback verified.
+
+## 0.21 — Desktop integration
+
+- Correct XDG desktop-entry discovery and launch, installed-app
+  refresh, persistent pins, running-window grouping.
+- StatusNotifierItem/AppIndicator/DBusMenu tray alongside XEmbed.
+- Complete freedesktop Notifications D-Bus behavior with actions.
+- GTK/Qt theme, icon, cursor and font integration by opt-in.
+
+## 0.22 — System settings
+
+- Native settings app: appearance, desktop, display, input,
+  shortcuts, network, audio, privacy, performance, about.
+- Versioned, validated, transactional preferences with rollback.
+
+## 0.23 — Power, security and session
+
+- logind/polkit power actions with confirmation, battery and idle
+  handling, proven secure locker, hardened supervisor and IPC.
+
+## 0.24 — Applications and productivity
+
+- Files: tabs, multi-select, recursive copy/move with progress,
+  conflict handling, thumbnails, removable media, Unicode paths.
+- Clipboard GUI with opt-in capture; screenshot selection polish;
+  mission control improvements.
+
+## 0.25 — Hardware and performance
+
+- Multi-output, hotplug, DPI scaling, per-monitor struts.
+- x86_64, ARM64 and ARMv7 verification on real targets or emulation.
+- Repeatable performance measurement with methodology recorded.
+
+## 0.26 — Wayland integration
+
+- Shared shell model without X11 types leaking in, generated protocol
+  bindings, layer-shell surfaces, portals for clipboard/screenshot.
+- Explicitly supported compositor, or Wayland stays experimental.
+
+## 0.90 / 0.99 / 1.0
+
+Feature freeze, packaging and upgrade validation on fresh systems,
+display-manager login, uninstall/rollback, accessibility and
+long-running session tests. Stable is earned by the gates, not by a
+version number or a date.

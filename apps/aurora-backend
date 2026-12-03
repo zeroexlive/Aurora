@@ -1,0 +1,9 @@
+#!/bin/sh
+# Explicit opt-in; do not silently start a preview instead of a desktop.
+set -eu
+case "${1:-detect}" in
+ detect) if [ -n "${WAYLAND_DISPLAY:-}" ]; then echo wayland; elif [ -n "${DISPLAY:-}" ]; then echo x11; else echo none; fi;;
+ x11) shift; exec "$(dirname "$0")/aurora-native" "$@";;
+ wayland-preview) shift; p="$(dirname "$0")/aurora-wayland-preview"; [ -x "$p" ] || { echo 'Wayland preview not built; install libwayland-dev and rebuild.' >&2; exit 1; }; exec "$p" "$@";;
+ *) echo 'Usage: aurora-backend detect|x11|wayland-preview [arguments]' >&2; exit 2;;
+esac

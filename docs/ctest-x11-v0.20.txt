@@ -1,0 +1,30 @@
+Internal ctest changing into directory: /tmp/a20-build
+Test project /tmp/a20-build
+      Start  1: integration
+ 1/12 Test  #1: integration ......................   Passed    0.98 sec
+      Start  2: launcher-index
+ 2/12 Test  #2: launcher-index ...................   Passed    0.00 sec
+      Start  3: controls-worker
+ 3/12 Test  #3: controls-worker ..................   Passed    0.68 sec
+      Start  4: xembed-tray
+ 4/12 Test  #4: xembed-tray ......................   Passed    0.82 sec
+      Start  5: notifications-store
+ 5/12 Test  #5: notifications-store ..............   Passed    0.00 sec
+      Start  6: clipboard-store
+ 6/12 Test  #6: clipboard-store ..................   Passed    0.86 sec
+      Start  7: screenshot
+ 7/12 Test  #7: screenshot .......................   Passed    0.89 sec
+      Start  8: settings-persistence
+ 8/12 Test  #8: settings-persistence .............   Passed    1.09 sec
+      Start  9: files-safety
+ 9/12 Test  #9: files-safety .....................   Passed    0.66 sec
+      Start 10: dynamic-palette
+10/12 Test #10: dynamic-palette ..................   Passed    0.00 sec
+      Start 11: motion-engine
+11/12 Test #11: motion-engine ....................   Passed    0.00 sec
+      Start 12: backend-selection
+12/12 Test #12: backend-selection ................   Passed    0.68 sec
+
+100% tests passed, 0 tests failed out of 12
+
+Total Test time (real) =   6.66 sec

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Aurora Native (Alpha)
+Comment=Independent Aurora X11 desktop session
+Exec=/usr/bin/aurora-session --autostart
+TryExec=/usr/bin/aurora-session
+Type=Application
+DesktopNames=Aurora;

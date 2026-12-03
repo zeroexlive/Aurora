@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+umask 077
+if [ -z "${AURORA_SCREENSHOT_DIR:-}" ]; then
+ pictures=$(xdg-user-dir PICTURES 2>/dev/null || true)
+ [ -n "$pictures" ] || pictures="$HOME/Pictures"
+ AURORA_SCREENSHOT_DIR="$pictures/Screenshots"
+fi
+export AURORA_SCREENSHOT_DIR
+mkdir -p -- "$AURORA_SCREENSHOT_DIR"
+exec "$(dirname -- "$0")/aurora-capture" "$@"

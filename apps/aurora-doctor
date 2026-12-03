@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+"""Read-only runtime and optional dependency inventory."""
+import os, shutil, platform, pathlib
+print('Aurora Native 0.20 diagnostic')
+print('Architecture:', platform.machine())
+print('Session:', os.getenv('XDG_SESSION_TYPE','unknown'))
+print('DISPLAY:', bool(os.getenv('DISPLAY')), 'Wayland:',bool(os.getenv('WAYLAND_DISPLAY')))
+for name in ('aurora-native','aurora-ctl','openbox','xprop','dbus-run-session','gio','xclip','nmcli','bluetoothctl','pactl','brightnessctl','playerctl','x-terminal-emulator','x-www-browser','aurora-wayland-preview'):
+    print(f'{name:26} {shutil.which(name) or "not found"}')
+print('Note: executable presence does not verify service connectivity or permissions.')
