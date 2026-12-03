@@ -26,6 +26,8 @@ verified with builds, tests and, for UI work, real screenshots.
 - AUR-106: Replace shell execution in controls with direct argv
   execution. Acceptance: controls-worker tests still pass, no
   `system`/`popen` left in `platform/x11/controls.c`.
+  Done 2026-12-04: controls worker now executes fixed argv arrays
+  directly with per-child deadlines; controls tests pass.
 
 Exit gate: strict Xlib and CUI builds, nested window-manager
 screenshots, actual input checks, fallback verified.

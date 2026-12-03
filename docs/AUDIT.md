@@ -69,9 +69,9 @@ repository as design reference. The only PNG kept in the repository is
   line is several thousand characters). This makes review, diffs and
   safe edits harder and hides control flow. Reformatting should be
   done file by file with tests, not as one giant rewrite.
-- `platform/x11/controls.c` still uses `popen`/`system` with fixed
-  command strings and bounded integer values. The values are clamped,
-  but the shell should be replaced with direct argv execution.
+- `platform/x11/controls.c` used `popen`/`system` with fixed command
+  strings. Resolved 2026-12-04 (AUR-106): direct argv execution with
+  per-child deadlines, no shell.
 - IPC is synchronous: a slow or repeated client can delay the X11
   event loop, despite the total read deadline.
 - The launcher implements only part of the desktop-entry spec:
