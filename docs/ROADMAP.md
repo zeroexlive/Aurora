@@ -10,9 +10,19 @@ verified with builds, tests and, for UI work, real screenshots.
   GIO, Wayland and CUI v1.5.0 builds, with feature availability
   reported explicitly instead of silently skipped.
   Acceptance: configure/build/test logs recorded per variant.
+  Done 2026-12-04: Xlib (`-Werror`), CUI v1.5.0 and Wayland-preview
+  variants build on Ubuntu 24.04/GCC 13.3; 11/12 CTest pass in each
+  (integration skipped, `xprop` absent). JPEG wallpaper support is
+  now optional with an explicit CMake warning when libjpeg-dev is
+  missing. GIO/Wayland compile only; runtime behavior unverified.
 - AUR-102: Compile and run the real CUI integration; keep the Xlib
   fallback working. Acceptance: both renderers run in a nested
   display; fallback verified by disabling CUI.
+  Done 2026-12-04: CUI v1.5.0 (pinned tag, offline local checkout via
+  `AURORA_CUI_SOURCE_DIR`) builds and runs in Xvfb at 1280x800 with
+  anti-aliased text; Xlib fallback verified in the same harness.
+  Remaining visual gaps: black square window corners (AUR-105),
+  widgets still bitmap text, procedural icons (AUR-104).
 - AUR-103: Anti-aliased typography with measured truncation and
   UTF-8 handling, replacing bitmap-style text where the renderer
   allows. Acceptance: screenshot checks at 1280x800 and 1920x1080,

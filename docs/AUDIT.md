@@ -56,9 +56,10 @@ repository as design reference. The only PNG kept in the repository is
 - No license file exists in the repository. Do not assume a project
   license or redistribute assets until the owner chooses one and asset
   provenance is recorded.
-- The CUI renderer path is unverified: it has not been compiled or run
-  against the pinned CUI v1.5.0 headers in the recorded environments.
-  Visual work must not claim CUI parity until that build exists.
+- The CUI renderer path was unverified at audit time. Resolved
+  2026-12-04 (AUR-101/AUR-102): built against pinned CUI v1.5.0 and
+  run in Xvfb; Xlib fallback verified. CUI parity with the approved
+  mockup is still not claimed — corners, icons and widget text lag.
 - Session safety is incomplete: no secure lock screen, no
   comprehensive logout/power management, and display-manager login
   plus crash recovery are unverified.

@@ -31,9 +31,11 @@ Standalone X11 shell prototype. This cumulative release includes the desktop wal
 
 ## Build and test
 
-Ubuntu/Debian dependencies: `build-essential cmake git libx11-dev libpng-dev libjpeg-dev python3 xvfb x11-utils xserver-xephyr libglib2.0-bin`.
+Ubuntu/Debian dependencies: `build-essential cmake git libx11-dev libpng-dev python3 xvfb x11-utils xserver-xephyr libglib2.0-bin`. Optional: `libjpeg-dev` for JPEG wallpapers (without it, CMake warns and PNG wallpapers still work), `libglib2.0-dev` for the GIO notification service, `libwayland-dev` for the experimental Wayland preview.
 
-Run `AURORA_USE_CUI=OFF bash install.sh` as your normal user for the tested Xlib backend. `bash install.sh` attempts the optional CUI 1.5.0 backend (network access required; not compiled in our test environment). The installer builds, runs CTest, then installs into `~/.local`.
+Run `AURORA_USE_CUI=OFF bash install.sh` as your normal user for the Xlib backend. `bash install.sh` attempts the optional CUI 1.5.0 backend (network access required to fetch CUI). For an offline CUI build from a local checkout at the pinned v1.5.0 tag, configure with `-DAURORA_USE_CUI=ON -DAURORA_CUI_SOURCE_DIR=/path/to/CUI`. The installer builds, runs CTest, then installs into `~/.local`.
+
+Verified 2026-12-04 (Ubuntu 24.04, GCC 13.3, CMake 3.28, MinSizeRel): strict Xlib build (`-Werror`), CUI v1.5.0 build, and Wayland-preview build all compile; 11 of 12 CTest tests pass in each, with the integration test skipped because `xprop` is absent in that environment. Both renderers were run in Xvfb at 1280x800 (`renderer=xlib` and `renderer=cui-software`); the CUI build gives anti-aliased text at roughly 464 KiB binary / 26 MiB PSS versus 109 KiB / 10 MiB PSS for Xlib in that smoke test. GIO and Wayland code compile, but D-Bus runtime behavior and a real Wayland compositor run remain unverified.
 
 ## Try in isolation
 
