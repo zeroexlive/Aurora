@@ -26,6 +26,11 @@ the standard `mimeapps.list`). Settings → Panel controls panel position (top b
 bottom; right-clicking the panel also toggles it), dock
 size and autohide, 12h/24h panel clock, and taskbar buttons.
 
+Files has a Trash place (R restores, Empty clears with
+confirmation) and an Archive button that compresses the
+selection to `.tar.gz` or extracts tar/zip archives after
+validating entries against path traversal.
+
 Desktop icons come from your Desktop folder (XDG user dirs):
 click to select, double-click to open (folders in Aurora Files,
 files and `.desktop` launchers via `xdg-open`); toggle them in

@@ -33,8 +33,8 @@ parity, P2 = goodies/polish, P3 = niche or later.
 | Status | Rows |
 | --- | ---: |
 | Done | 4 |
-| Partial | 105 |
-| Missing | 73 |
+| Partial | 108 |
+| Missing | 70 |
 | External dependency | 4 |
 | Total | 186 |
 
@@ -131,11 +131,11 @@ trash, removable media, network browsing, bulk rename, properties.
 | Tabs | Done | Up to 8 tabs, Ctrl+T/W/Tab in `apps/files.c` | No tab drag, restore, or split view | P2: split view |
 | Multi-select copy and move | Partial | `core/fileops.c` recursive copy/move, progress, conflict refusal, multi-select | No cancel, undo, overwrite/merge/rename conflict dialog | P0: conflict dialog and cancel |
 | Rename, new folder, trash | Partial | Rename without overwrite, mkdir, Delete to Trash via gio | No new file templates, duplicate, permanent delete UI | P1: templates and duplicate |
-| Trash view, restore, empty | Missing | Trash action only | Cannot browse Trash, restore, or empty from Aurora | P0: Trash place with restore/empty |
+| Trash view, restore, empty | Partial | Freedesktop home trash (`core/trash.c`), Trash place, R restores, Empty with confirmation, multi-select trash | No per-volume trash, no deletion-date column | P2: trash metadata view |
 | Places and bookmarks | Partial | Home places and removable mounts in sidebar | No custom bookmarks, recent, starred, editable sidebar | P1: bookmarks file support |
 | Volumes mount and eject | Partial | `core/media.c` discovers mounts under media dirs | Does not mount, unmount, eject, or prompt for encrypted volumes | P0: UDisks integration |
 | Network and remote filesystems | Missing | None | No SMB/NFS/SFTP browsing, no Gigolo-style connections | P1: GVfs locations in Files |
-| Archives compress and extract | Missing | None | No zip/tar create or extract, no archive browsing | P0: archive actions via libarchive or tools |
+| Archives compress and extract | Partial | Archive button: compress selection to .tar.gz, extract tar/zip with traversal/symlink validation (`core/archive.c`) | No archive browsing, no format choice | P1: browse + formats |
 | Recursive search | Missing | Current-directory search only | No Catfish-style recursive name/content search | P1: recursive search with filters |
 | Thumbnails | Partial | PNG thumbnails with bounded cache in Files | No JPEG/video/PDF thumbnails, no shared thumbnail cache spec | P1: JPEG and freedesktop thumbnail cache |
 | Properties and permissions | Missing | None | No size, owner, permissions, open-with, emblems dialog | P1: properties dialog |
@@ -316,7 +316,7 @@ defaults for calculator, PDF, software center.
 | Text editor | Missing | Dock Editor slot launches generic app if present | No Mousepad-class editor | P0: simple editor or dependency |
 | Image viewer | Missing | Files PNG thumbnails only | No Ristretto-class viewer | P1: image viewer |
 | Media player | Missing | MPRIS control of external players only | No Parole-class audio/video player | P2: media player or dependency |
-| Archive manager | Missing | None | No Xarchiver-class GUI | P0: archive manager with Files actions |
+| Archive manager | Partial | Files Archive action covers create/extract | No standalone Xarchiver-class GUI | P2: archive browser |
 | Task manager | Missing | Widgets show CPU/RAM only | No process list, kill, priority, graphs | P1: task manager |
 | Calculator | Missing | None | No calculator app or launcher math | P2: calculator and launcher math |
 | Calendar and clock app | Missing | Desktop calendar widget only | No events, reminders, Orage-class app | P2: calendar app |
