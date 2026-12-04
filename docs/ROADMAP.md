@@ -106,6 +106,11 @@ under Openbox on a real session is still outstanding.
 - Native settings app: appearance, desktop, display, input,
   shortcuts, network, audio, privacy, performance, about.
 - Versioned, validated, transactional preferences with rollback.
+  Started 2026-12-04: schema version 1, settings_apply transaction
+  with validation and rollback, native settings window for
+  theme/profile/wallpaper/motion/widgets/DND/toolkit integration,
+  shell reload-settings IPC. Display/input/shortcuts/network/
+  audio/privacy/performance/about pages remain.
 
 ## 0.23 — Power, security and session
 

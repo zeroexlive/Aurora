@@ -55,3 +55,65 @@ bool settings_write(const char*k,const char*v){
  if(!ok)unlinkat(d,tmp,0);
  close(d);return ok;
 }
+
+bool settings_valid(const char *key, const char *value)
+{
+    return key_ok(key) && valid(key, value);
+}
+
+static bool settings_remove(const char *key)
+{
+    int d = directory();
+    if (d < 0)
+        return false;
+    bool ok = unlinkat(d, key, 0) == 0 || errno == ENOENT;
+    close(d);
+    return ok;
+}
+
+bool settings_apply(const char *const *keys,
+                    const char *const *values, size_t count)
+{
+    if (!keys || !values || count == 0 ||
+        count > SETTINGS_TRANSACTION_MAX)
+        return false;
+    for (size_t i = 0; i < count; i++)
+        if (!settings_valid(keys[i], values[i]))
+            return false;
+
+    char previous[SETTINGS_TRANSACTION_MAX][32];
+    bool existed[SETTINGS_TRANSACTION_MAX];
+    for (size_t i = 0; i < count; i++)
+        existed[i] =
+            settings_read(keys[i], previous[i], sizeof previous[i]);
+
+    for (size_t i = 0; i < count; i++) {
+        if (settings_write(keys[i], values[i]))
+            continue;
+        /* Roll back earlier keys in reverse order. */
+        for (size_t j = i; j-- > 0;) {
+            if (existed[j])
+                settings_write(keys[j], previous[j]);
+            else
+                settings_remove(keys[j]);
+        }
+        return false;
+    }
+
+    /* Record schema version (best effort, not part of rollback). */
+    int d = directory();
+    if (d >= 0) {
+        int f = openat(d, "schema-version",
+                       O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+        if (f >= 0) {
+            char text[8];
+            int n = snprintf(text, sizeof text, "%d\n",
+                             SETTINGS_SCHEMA_VERSION);
+            if (write(f, text, (size_t)n) < 0) {
+            }
+            close(f);
+        }
+        close(d);
+    }
+    return true;
+}
