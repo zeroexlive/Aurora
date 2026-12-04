@@ -19,22 +19,35 @@ with tempfile.TemporaryDirectory() as d:
                            stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL)
     try:
-        time.sleep(0.7)
+        time.sleep(1.0)
         # First row (theme dark -> light), then Apply.
         subprocess.check_call(
             [helper, 'click', 'Aurora Settings', '100', '78'], env=env)
-        time.sleep(0.3)
+        time.sleep(0.6)
         subprocess.check_call(
-            [helper, 'click', 'Aurora Settings', '100', '440'],
+            [helper, 'click', 'Aurora Settings', '100', '348'],
             env=env)
-        time.sleep(0.5)
+        time.sleep(0.8)
         with open(os.path.join(config, 'theme')) as f:
             assert f.read().strip() == 'light'
         with open(os.path.join(config, 'schema-version')) as f:
             assert f.read().strip() == '1'
+        # Privacy page: enable DND and apply again.
+        subprocess.check_call(
+            [helper, 'click', 'Aurora Settings', '291', '26'], env=env)
+        time.sleep(0.6)
+        subprocess.check_call(
+            [helper, 'click', 'Aurora Settings', '100', '78'], env=env)
+        time.sleep(0.6)
+        subprocess.check_call(
+            [helper, 'click', 'Aurora Settings', '100', '348'],
+            env=env)
+        time.sleep(0.8)
+        with open(os.path.join(config, 'dnd')) as f:
+            assert f.read().strip() == 'on'
         # Close button exits cleanly.
         subprocess.check_call(
-            [helper, 'click', 'Aurora Settings', '320', '440'],
+            [helper, 'click', 'Aurora Settings', '320', '348'],
             env=env)
         assert app.wait(timeout=3) == 0
         print('settings app apply passed')

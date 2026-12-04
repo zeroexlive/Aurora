@@ -109,8 +109,9 @@ under Openbox on a real session is still outstanding.
   Started 2026-12-04: schema version 1, settings_apply transaction
   with validation and rollback, native settings window for
   theme/profile/wallpaper/motion/widgets/DND/toolkit integration,
-  shell reload-settings IPC. Display/input/shortcuts/network/
-  audio/privacy/performance/about pages remain.
+  shell reload-settings IPC. General/Privacy/About pages and
+  accent selection added 2026-12-04. Display/input/shortcuts/
+  network/audio pages remain.
 
 ## 0.23 — Power, security and session
 

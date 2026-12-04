@@ -22,18 +22,24 @@ typedef struct {
     const char *values[5];
     int count;
     int selected;
+    int page; /* 0 general, 1 privacy */
 } row;
 
 static row rows[] = {
-    {"theme", "Theme", {"dark", "light"}, 2, 0},
-    {"profile", "Profile", {"balanced", "lite", "ultra"}, 3, 0},
+    {"theme", "Theme", {"dark", "light"}, 2, 0, 0},
+    {"accent", "Accent",
+     {"auto", "9853e7", "3a86ff", "2ec4b6", "ff7b54"}, 5, 0, 0},
+    {"profile", "Profile", {"balanced", "lite", "ultra"}, 3, 0, 0},
     {"wallpaper", "Wallpaper mode",
-     {"fill", "fit", "stretch", "center"}, 4, 0},
-    {"motion", "Motion", {"on", "off"}, 2, 0},
-    {"widgets", "Desktop widgets", {"on", "off"}, 2, 0},
-    {"dnd", "Do not disturb", {"off", "on"}, 2, 0},
-    {"toolkit-integration", "GTK/Qt integration", {"off", "on"}, 2, 0},
+     {"fill", "fit", "stretch", "center"}, 4, 0, 0},
+    {"motion", "Motion", {"on", "off"}, 2, 0, 0},
+    {"widgets", "Desktop widgets", {"on", "off"}, 2, 0, 0},
+    {"dnd", "Do not disturb", {"off", "on"}, 2, 0, 1},
+    {"toolkit-integration", "GTK/Qt integration", {"off", "on"}, 2, 0, 1},
 };
+static const char *pages[] = {"General", "Privacy", "About"};
+#define PAGE_COUNT 3
+static int current_page;
 #define ROW_COUNT (sizeof rows / sizeof *rows)
 #define WIDTH 420
 #define ROW_HEIGHT 44
@@ -102,7 +108,7 @@ int main(void)
     }
     load_rows();
     int screen = DefaultScreen(display);
-    int height = HEADER + (int)ROW_COUNT * ROW_HEIGHT + FOOTER;
+    int height = HEADER + 6 * ROW_HEIGHT + FOOTER;
     Window window = XCreateSimpleWindow(
         display, RootWindow(display, screen), 0, 0, WIDTH, height, 0,
         BlackPixel(display, screen), 0x171126);
@@ -125,11 +131,24 @@ int main(void)
             break;
         if (event.type == ButtonPress) {
             int x = event.xbutton.x, y = event.xbutton.y;
-            if (y >= HEADER && y < HEADER + (int)ROW_COUNT * ROW_HEIGHT) {
-                size_t i = (size_t)(y - HEADER) / ROW_HEIGHT;
-                rows[i].selected =
-                    (rows[i].selected + 1) % rows[i].count;
-                status = "Unsaved changes";
+            if (y < HEADER && x >= 180) {
+                int page = (x - 180) / 76;
+                if (page >= 0 && page < PAGE_COUNT)
+                    current_page = page;
+            } else if (y >= HEADER &&
+                       y < HEADER + 6 * ROW_HEIGHT &&
+                       current_page < 2) {
+                int slot = (y - HEADER) / ROW_HEIGHT;
+                int seen = 0;
+                for (size_t i = 0; i < ROW_COUNT; i++) {
+                    if (rows[i].page != current_page)
+                        continue;
+                    if (seen++ == slot) {
+                        rows[i].selected =
+                            (rows[i].selected + 1) % rows[i].count;
+                        status = "Unsaved changes";
+                    }
+                }
             } else if (y >= height - FOOTER) {
                 if (x < WIDTH / 2) {
                     status = apply_rows() ? "Applied" : "Apply failed";
@@ -144,8 +163,30 @@ int main(void)
             XSetForeground(display, gc, 0xffffff);
             XDrawString(display, window, gc, 20, 34, "Aurora Settings",
                         15);
+            for (int page = 0; page < PAGE_COUNT; page++) {
+                XSetForeground(display, gc,
+                               page == current_page ? 0x9853e7
+                                                    : 0x2a1b47);
+                XFillRectangle(display, window, gc, 180 + page * 76,
+                               12, 70, 28);
+                XSetForeground(display, gc, 0xffffff);
+                XDrawString(display, window, gc, 188 + page * 76, 30,
+                            pages[page], (int)strlen(pages[page]));
+            }
+            if (current_page == 2) {
+                XSetForeground(display, gc, 0xffffff);
+                XDrawString(display, window, gc, 20, HEADER + 30,
+                            "Aurora Native 0.22 (alpha)", 26);
+                XDrawString(display, window, gc, 20, HEADER + 58,
+                            "Settings schema version 1", 25);
+                XDrawString(display, window, gc, 20, HEADER + 86,
+                            "Independent lightweight Linux desktop", 37);
+            }
+            int slot = 0;
             for (size_t i = 0; i < ROW_COUNT; i++) {
-                int y = HEADER + (int)i * ROW_HEIGHT;
+                if (rows[i].page != current_page)
+                    continue;
+                int y = HEADER + slot++ * ROW_HEIGHT;
                 XSetForeground(display, gc, 0x2a1b47);
                 XFillRectangle(display, window, gc, 16, y + 4,
                                WIDTH - 32, ROW_HEIGHT - 8);
