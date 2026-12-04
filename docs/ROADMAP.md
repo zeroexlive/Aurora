@@ -169,7 +169,13 @@ under Openbox on a real session is still outstanding.
 
 - Shared shell model without X11 types leaking in, generated protocol
   bindings, layer-shell surfaces, portals for clipboard/screenshot.
-- Explicitly supported compositor, or Wayland stays experimental.
+  Generated bindings (vendored wlr-layer-shell + xdg-shell XML,
+  wayland-scanner) and layer-shell surfaces verified against sway
+  headless 2026-12-04 (`docs/WAYLAND.md`); shared shell model, input
+  and portals remain.
+- Explicitly supported compositor, or Wayland stays experimental:
+  wlroots-based compositors only for the preview; Weston/cage/GNOME/
+  KDE lack layer-shell, so Wayland remains experimental.
 
 ## 0.90 / 0.99 / 1.0
 
