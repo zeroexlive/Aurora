@@ -21,11 +21,14 @@
 #include "wlr-screencopy-unstable-v1-client-protocol.h"
 struct app;
 struct layer {struct app *app; struct wl_surface *surface; struct zwlr_layer_surface_v1 *role; unsigned kind,w,h,rendered_w,rendered_h; int configured,active;};
-struct app {struct wl_display *display; struct wl_registry *registry; struct wl_compositor *compositor; struct wl_shm *shm; struct zwlr_layer_shell_v1 *shell; struct xdg_wm_base *xdg; struct wl_seat *seat; struct wl_pointer *pointer; struct wl_keyboard *keyboard; uint32_t seat_caps; struct xkb_context *xkb; struct xkb_keymap *keymap; struct xkb_state *xkb_state; uint32_t shell_version,xdg_version; unsigned outputs; struct wl_output *output; struct zwlr_data_control_manager_v1 *data_manager; struct zwlr_data_control_device_v1 *data_device; struct zwlr_data_control_source_v1 *data_source; struct zwlr_screencopy_manager_v1 *screencopy; struct layer layers[SHELL_SURFACE_COUNT]; shell_state state; struct layer *pointer_layer; double pointer_x,pointer_y; int failed; unsigned pending; size_t bytes;};
+struct app {struct wl_display *display; struct wl_registry *registry; struct wl_compositor *compositor; struct wl_shm *shm; struct zwlr_layer_shell_v1 *shell; struct xdg_wm_base *xdg; struct wl_seat *seat; struct wl_pointer *pointer; struct wl_keyboard *keyboard; uint32_t seat_caps; struct xkb_context *xkb; struct xkb_keymap *keymap; struct xkb_state *xkb_state; uint32_t shell_version,xdg_version; unsigned outputs; int started;
+ struct output_info { uint32_t id; struct wl_output *output; int w,h,scale; char name[64]; struct layer bg,panel; int surfaces; } output_info[4]; struct zwlr_data_control_manager_v1 *data_manager; struct zwlr_data_control_device_v1 *data_device; struct zwlr_data_control_source_v1 *data_source; struct zwlr_screencopy_manager_v1 *screencopy; struct layer layers[SHELL_SURFACE_COUNT]; shell_state state; struct layer *pointer_layer; double pointer_x,pointer_y; int failed; unsigned pending; size_t bytes;};
 static volatile sig_atomic_t stop;
 static int create_layer(struct app *a,unsigned kind);
 static void clipboard_set(struct app *a);
 static void destroy_layer(struct app *a,unsigned kind);
+static int create_layer_on(struct app *a,struct layer *l,unsigned kind,unsigned output_index);
+static void destroy_layer_obj(struct app *a,struct layer *l);
 static void on_signal(int sig){(void)sig;stop=1;}
 struct allocation {struct app *app; size_t bytes;};
 static void buffer_release(void *data,struct wl_buffer *buffer){struct allocation *b=data;b->app->pending--;b->app->bytes-=b->bytes;free(b);wl_buffer_destroy(buffer);}
@@ -72,6 +75,10 @@ static const struct xdg_wm_base_listener xdg_listener={.ping=xdg_ping};
 
 static struct layer *layer_for(struct app *a,struct wl_surface *surface){
  for(unsigned i=0;i<SHELL_SURFACE_COUNT;i++)if(a->layers[i].surface==surface)return &a->layers[i];
+ for(unsigned i=0;i<4;i++){
+  if(a->output_info[i].bg.surface==surface)return &a->output_info[i].bg;
+  if(a->output_info[i].panel.surface==surface)return &a->output_info[i].panel;
+ }
  return NULL;
 }
 static const char *kind_name(unsigned kind){return shell_surface_name((shell_surface_kind)kind);}
@@ -284,13 +291,13 @@ static const struct zwlr_screencopy_frame_v1_listener capture_listener={
  .buffer=capture_buffer,.flags=capture_flags,.ready=capture_ready,.failed=capture_failed,
  .damage=capture_damage,.linux_dmabuf=capture_dmabuf,.buffer_done=capture_buffer_done};
 static int screenshot(struct app *a,const char *path){
- if(!a->screencopy||!a->output||!a->shm){
-  fprintf(stderr,"screencopy unavailable screencopy=%d output=%d shm=%d\n",!!a->screencopy,!!a->output,!!a->shm);
+ if(!a->screencopy||!a->output_info[0].output||!a->shm){
+  fprintf(stderr,"screencopy unavailable screencopy=%d output=%d shm=%d\n",!!a->screencopy,!!a->output_info[0].output,!!a->shm);
   return 1;
  }
  struct capture c={.app=a,.path=path};
  struct zwlr_screencopy_frame_v1 *frame=
-  zwlr_screencopy_manager_v1_capture_output(a->screencopy,0,a->output);
+  zwlr_screencopy_manager_v1_capture_output(a->screencopy,0,a->output_info[0].output);
  if(!frame)return 1;
  zwlr_screencopy_frame_v1_add_listener(frame,&capture_listener,&c);
  while(!c.done){
@@ -301,6 +308,44 @@ static int screenshot(struct app *a,const char *path){
  if(c.pixels&&c.pixels!=MAP_FAILED)munmap(c.pixels,c.len);
  return c.failed?1:0;
 }
+
+static void output_geometry(void *data,struct wl_output *output,int32_t x,int32_t y,int32_t pw,int32_t ph,int32_t subpixel,const char *make,const char *model,int32_t transform){
+ (void)data;(void)output;(void)x;(void)y;(void)pw;(void)ph;(void)subpixel;(void)make;(void)model;(void)transform;
+}
+static void output_mode(void *data,struct wl_output *output,uint32_t flags,int32_t width,int32_t height,int32_t refresh){
+ (void)output;(void)refresh;struct output_info *o=data;
+ if(flags&WL_OUTPUT_MODE_CURRENT){o->w=width;o->h=height;}
+}
+static void output_done(void *data,struct wl_output *output){
+ (void)output;struct output_info *o=data;
+ /* Recover app from the first output's layer app pointer is not
+  * set yet; app pointer is stored in name-adjacent field via
+  * user data of bg layer after creation. Use global below. */
+ extern struct app *aurora_app;
+ struct app *a=aurora_app;
+ printf("output %s %dx%d scale=%d\n",o->name[0]?o->name:"?",o->w,o->h,o->scale?o->scale:1);fflush(stdout);
+ if(a&&a->started&&!o->surfaces&&o!=&a->output_info[0]&&o->w>0){
+  unsigned index=(unsigned)(o-a->output_info);
+  if(create_layer_on(a,&o->bg,SHELL_SURFACE_BACKGROUND,index)==0&&
+     create_layer_on(a,&o->panel,SHELL_SURFACE_PANEL,index)==0){
+   o->surfaces=1;
+   printf("output surfaces %s background+panel\n",o->name);fflush(stdout);
+  }
+ }
+}
+static void output_scale(void *data,struct wl_output *output,int32_t factor){
+ (void)output;struct output_info *o=data;o->scale=factor;
+}
+static void output_name(void *data,struct wl_output *output,const char *name){
+ (void)output;struct output_info *o=data;snprintf(o->name,sizeof o->name,"%s",name);
+}
+static void output_description(void *data,struct wl_output *output,const char *description){
+ (void)data;(void)output;(void)description;
+}
+static const struct wl_output_listener output_listener={
+ .geometry=output_geometry,.mode=output_mode,.done=output_done,
+ .scale=output_scale,.name=output_name,.description=output_description};
+struct app *aurora_app;
 static void global(void *data,struct wl_registry *r,uint32_t name,const char *iface,uint32_t version){
  struct app *a=data;
  if(!strcmp(iface,wl_compositor_interface.name)&&!a->compositor)a->compositor=wl_registry_bind(r,name,&wl_compositor_interface,1);
@@ -308,28 +353,50 @@ static void global(void *data,struct wl_registry *r,uint32_t name,const char *if
  else if(!strcmp(iface,zwlr_layer_shell_v1_interface.name)&&!a->shell){a->shell_version=version<4?version:4;a->shell=wl_registry_bind(r,name,&zwlr_layer_shell_v1_interface,a->shell_version);}
  else if(!strcmp(iface,xdg_wm_base_interface.name)&&!a->xdg){a->xdg_version=version<6?version:6;a->xdg=wl_registry_bind(r,name,&xdg_wm_base_interface,a->xdg_version);xdg_wm_base_add_listener(a->xdg,&xdg_listener,a);}
  else if(!strcmp(iface,wl_seat_interface.name)&&!a->seat){a->seat=wl_registry_bind(r,name,&wl_seat_interface,version<5?version:5);wl_seat_add_listener(a->seat,&seat_listener,a);}
- else if(!strcmp(iface,wl_output_interface.name)){a->outputs++;if(!a->output)a->output=wl_registry_bind(r,name,&wl_output_interface,1);}
+ else if(!strcmp(iface,wl_output_interface.name)){
+  if(a->outputs<4){
+   struct output_info *o=&a->output_info[a->outputs];
+   o->id=name;o->scale=1;
+   o->output=wl_registry_bind(r,name,&wl_output_interface,version<4?version:4);
+   wl_output_add_listener(o->output,&output_listener,o);
+  }
+  a->outputs++;
+ }
  else if(!strcmp(iface,zwlr_data_control_manager_v1_interface.name)&&!a->data_manager)a->data_manager=wl_registry_bind(r,name,&zwlr_data_control_manager_v1_interface,version<2?version:2);
  else if(!strcmp(iface,zwlr_screencopy_manager_v1_interface.name)&&!a->screencopy)a->screencopy=wl_registry_bind(r,name,&zwlr_screencopy_manager_v1_interface,version<3?version:3);
 }
-static void removed(void *data,struct wl_registry *r,uint32_t name){(void)data;(void)r;(void)name;}
+static void removed(void *data,struct wl_registry *r,uint32_t name){
+ (void)r;struct app *a=data;
+ for(unsigned i=0;i<4;i++){
+  struct output_info *o=&a->output_info[i];
+  if(o->id==name&&o->output){
+   printf("output removed %s\n",o->name);fflush(stdout);
+   if(o->surfaces){destroy_layer_obj(a,&o->bg);destroy_layer_obj(a,&o->panel);o->surfaces=0;}
+   wl_output_destroy(o->output);o->output=NULL;o->id=0;o->w=o->h=0;
+   if(a->outputs)a->outputs--;
+  }
+ }
+}
 static const struct wl_registry_listener registry_listener={global,removed};
-static void destroy_layer(struct app *a,unsigned kind){
- struct layer *l=&a->layers[kind];
+static void destroy_layer_obj(struct app *a,struct layer *l){
  if(l->role)zwlr_layer_surface_v1_destroy(l->role);
  if(l->surface)wl_surface_destroy(l->surface);
  l->role=NULL;l->surface=NULL;l->configured=0;l->rendered_w=l->rendered_h=0;
  if(a->pointer_layer==l)a->pointer_layer=NULL;
  wl_display_flush(a->display);
 }
+static void destroy_layer(struct app *a,unsigned kind){destroy_layer_obj(a,&a->layers[kind]);}
 static int create_layer(struct app *a,unsigned kind){
- struct layer *l=&a->layers[kind];l->app=a;l->kind=kind;
- /* Output size is not tracked yet; model layout at a nominal
-  * 1280x800 gives surface sizes, anchors and zones. */
- shell_surface_layout layout=shell_layout((shell_surface_kind)kind,1280,800,100);
+ return create_layer_on(a,&a->layers[kind],kind,0);
+}
+static int create_layer_on(struct app *a,struct layer *l,unsigned kind,unsigned output_index){
+ l->app=a;l->kind=kind;
+ struct output_info *o=&a->output_info[output_index<4?output_index:0];
+ int ow=o->w>0?o->w:1280,oh=o->h>0?o->h:800;
+ shell_surface_layout layout=shell_layout((shell_surface_kind)kind,ow,oh,100);
  l->w=(unsigned)layout.width;l->h=(unsigned)layout.height;
  l->surface=wl_compositor_create_surface(a->compositor);if(!l->surface)return -1;
- l->role=zwlr_layer_shell_v1_get_layer_surface(a->shell,l->surface,NULL,kind==SHELL_SURFACE_BACKGROUND?ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND:ZWLR_LAYER_SHELL_V1_LAYER_TOP,"aurora-preview");if(!l->role)return -1;
+ l->role=zwlr_layer_shell_v1_get_layer_surface(a->shell,l->surface,o->output,kind==SHELL_SURFACE_BACKGROUND?ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND:ZWLR_LAYER_SHELL_V1_LAYER_TOP,"aurora-preview");if(!l->role)return -1;
  if(zwlr_layer_surface_v1_add_listener(l->role,&listener,l)<0)return -1;
  zwlr_layer_surface_v1_set_size(l->role,kind==SHELL_SURFACE_BACKGROUND||kind==SHELL_SURFACE_PANEL?0u:l->w,kind==SHELL_SURFACE_BACKGROUND?0u:l->h);
  zwlr_layer_surface_v1_set_anchor(l->role,layout.anchor);
@@ -346,10 +413,10 @@ int main(int argc,char **argv){
  int probe=argc==2&&!strcmp(argv[1],"--probe");
  const char *shot=argc==3&&!strcmp(argv[1],"--screenshot")?argv[2]:NULL;
  if(argc!=1&&!probe&&!shot){fprintf(stderr,"usage: aurora-wayland-preview [--probe|--screenshot file.ppm]\n");return 2;}
- struct app a={0};a.display=wl_display_connect(NULL);if(!a.display){fprintf(stderr,"No Wayland connection\n");return 1;}
- a.registry=wl_display_get_registry(a.display);if(!a.registry||wl_registry_add_listener(a.registry,&registry_listener,&a)<0||wl_display_roundtrip(a.display)<0)goto fail;
+ struct app a={0};aurora_app=&a;a.display=wl_display_connect(NULL);if(!a.display){fprintf(stderr,"No Wayland connection\n");return 1;}
+ a.registry=wl_display_get_registry(a.display);if(!a.registry||wl_registry_add_listener(a.registry,&registry_listener,&a)<0||wl_display_roundtrip(a.display)<0||wl_display_roundtrip(a.display)<0)goto fail;
  if(!a.compositor||!a.shm||!a.shell){fprintf(stderr,"Required compositor, SHM or layer-shell global missing (compositor=%d shm=%d layer-shell=%d xdg=%d seat=%d outputs=%u); a wlroots-based compositor is required\n",!!a.compositor,!!a.shm,!!a.shell,!!a.xdg,!!a.seat,a.outputs);goto fail;}
- if(probe){printf("Wayland compositor, SHM and layer-shell available layer-shell-v%u xdg-wm-base-v%u seat=%d seat-caps=%u outputs=%u clipboard=%d screencopy=%d\n",a.shell_version,a.xdg_version,!!a.seat,a.seat_caps,a.outputs,!!a.data_manager,!!a.screencopy);wl_display_disconnect(a.display);return 0;}
+ if(probe){printf("Wayland compositor, SHM and layer-shell available layer-shell-v%u xdg-wm-base-v%u seat=%d seat-caps=%u outputs=%u primary=%dx%d clipboard=%d screencopy=%d\n",a.shell_version,a.xdg_version,!!a.seat,a.seat_caps,a.outputs,a.output_info[0].w,a.output_info[0].h,!!a.data_manager,!!a.screencopy);wl_display_disconnect(a.display);return 0;}
  if(shot){int rc=screenshot(&a,shot);wl_display_disconnect(a.display);return rc;}
  if(a.data_manager&&a.seat){
   a.data_device=zwlr_data_control_manager_v1_get_data_device(a.data_manager,a.seat);
@@ -358,6 +425,12 @@ int main(int argc,char **argv){
  palette_apply(0x9853e7,false);signal(SIGINT,on_signal);signal(SIGTERM,on_signal);
  shell_state_init(&a.state);
  for(unsigned i=0;i<SHELL_SURFACE_LAUNCHER;i++)if(create_layer(&a,i)<0)goto fail;
+ a.started=1;
+ for(unsigned i=1;i<a.outputs&&i<4;i++){
+  struct output_info *o=&a.output_info[i];
+  if(o->w>0&&create_layer_on(&a,&o->bg,SHELL_SURFACE_BACKGROUND,i)==0&&
+     create_layer_on(&a,&o->panel,SHELL_SURFACE_PANEL,i)==0)o->surfaces=1;
+ }
  while(!stop){
   if(wl_display_dispatch_pending(a.display)<0){a.failed=1;break;}
   if(stop)break;
@@ -370,6 +443,7 @@ int main(int argc,char **argv){
   if(fd.revents&POLLIN){if(wl_display_dispatch(a.display)<0){a.failed=1;break;}}
  }
  for(unsigned i=0;i<SHELL_SURFACE_COUNT;i++)destroy_layer(&a,i);
+ for(unsigned i=0;i<4;i++)if(a.output_info[i].surfaces){destroy_layer_obj(&a,&a.output_info[i].bg);destroy_layer_obj(&a,&a.output_info[i].panel);}
  wl_display_flush(a.display);wl_display_disconnect(a.display);return a.failed?1:0;
  fail:wl_display_disconnect(a.display);return 1;
 }

@@ -50,8 +50,7 @@ surfaces from the model (real Aurora geometry: 36px panel,
 350x82 dock), dock slot 0 toggles a launcher layer surface, and
 the X11 side takes its dock/panel constants from the same model
 (`include/dock.h`, `include/design_tokens.h`). Unit coverage:
-CTest `shell-model`. Output size is not tracked yet, so the
-preview lays out at a nominal 1280x800.
+CTest `shell-model`. Layout uses each output's real tracked size.
 
 ## Bug found by real-compositor testing
 
@@ -80,6 +79,18 @@ dock after the click, and the injected `q` key was decoded and
 quit the preview cleanly. Note `seat-caps=0` in `--probe` output
 on headless sway: no physical devices exist until a virtual
 device is created, so capabilities arrive later.
+
+## Outputs
+
+`wl_output` tracking added 2026-12-04: name, current mode and
+integer scale per output (up to four), `--probe` reports the
+primary size, layer surfaces are created on their output with
+model layout at that output's real size, and secondary outputs
+get their own background+panel surfaces (dock/launcher stay
+primary, as on X11). Hotplug verified under sway headless:
+`swaymsg create_output` added HEADLESS-2 1920x1080 at runtime
+and the preview created its background+panel surfaces without
+restarting. Output removal destroys that output's surfaces.
 
 ## Clipboard and screenshot
 
@@ -115,5 +126,5 @@ a pass.
 - Real-device input: cursor rendering, touch, gestures, key repeat.
 - xdg-desktop-portal clipboard/screenshot (needs a portal
   service); wlroots-native data-control/screencopy are used.
-- Output hotplug/scale handling and per-output surfaces.
+- Fractional scale / transform handling beyond integer wl_output scale.
 - Decide: wlroots-only session support vs Aurora compositor.
