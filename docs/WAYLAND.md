@@ -33,6 +33,8 @@ vendored XML in `protocols/`:
   license in the file header)
 - `xdg-shell.xml` (wayland-protocols, permissive license in the
   file header)
+- `wlr-virtual-pointer-unstable-v1.xml` and
+  `virtual-keyboard-unstable-v1.xml` (test injector only)
 
 The previous hand-written wire-interface subset is gone. If
 `wayland-scanner` or wayland-client development files are missing,
@@ -46,19 +48,40 @@ holds the previous buffer, pending buffers accumulated until the
 12-buffer cap failed the client. It now skips re-rendering when
 the configured size is unchanged.
 
+## Input
+
+Seat handling added 2026-12-04: the preview binds `wl_seat`,
+tracks capabilities, and attaches pointer/keyboard listeners as
+they appear. The background surface keeps an empty input region;
+panel and dock receive pointer input, and the dock requests
+on-demand keyboard interactivity (layer-shell v4). Pointer button
+presses toggle the dock highlight; keyboard input is decoded with
+xkbcommon from the compositor keymap, and `q`/Escape quits.
+
+Verified under sway headless with virtual input injection
+(`tests/wayland_inject.c`, using
+`zwlr_virtual_pointer_manager_v1` and
+`zwp_virtual_keyboard_manager_v1`): pointer entered the dock at
+160,28, button press/release arrived, keyboard focus entered the
+dock after the click, and the injected `q` key was decoded and
+quit the preview cleanly. Note `seat-caps=0` in `--probe` output
+on headless sway: no physical devices exist until a virtual
+device is created, so capabilities arrive later.
+
 ## Test
 
-`tests/wayland_preview.py` (CTest `wayland-preview`) probes and
-runs the preview for two seconds when `WAYLAND_DISPLAY` is set,
-and skips (77) otherwise. Run it inside a wlroots compositor
-session; a skipped run is not a pass.
+`tests/wayland_preview.py` (CTest `wayland-preview`) probes, runs
+the preview, injects a dock click and `q` key, and checks the
+event log when `WAYLAND_DISPLAY` is set; it skips (77) otherwise.
+Run it inside a wlroots compositor session; a skipped run is not
+a pass.
 
 ## Remaining for 0.26
 
 - Shared shell model without X11 types leaking in: the preview
   still renders its own placeholder surfaces instead of the real
   panel/dock/launcher model.
-- Input: seat pointer/keyboard, focus, keyboard interactivity.
+- Real-device input: cursor rendering, touch, gestures, key repeat.
 - Portals for clipboard/screenshot; data-control or portal
   clipboard, screencopy or portal screenshot.
 - Output hotplug/scale handling and per-output surfaces.

@@ -12,12 +12,13 @@
 #include <signal.h>
 #include <errno.h>
 #include <poll.h>
+#include <xkbcommon/xkbcommon.h>
 #include "palette.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
 struct app;
-struct layer {struct app *app; struct wl_surface *surface; struct zwlr_layer_surface_v1 *role; unsigned kind,w,h,rendered_w,rendered_h; int configured;};
-struct app {struct wl_display *display; struct wl_registry *registry; struct wl_compositor *compositor; struct wl_shm *shm; struct zwlr_layer_shell_v1 *shell; struct xdg_wm_base *xdg; struct wl_seat *seat; uint32_t shell_version,xdg_version; unsigned outputs; struct layer layers[3]; int failed; unsigned pending; size_t bytes;};
+struct layer {struct app *app; struct wl_surface *surface; struct zwlr_layer_surface_v1 *role; unsigned kind,w,h,rendered_w,rendered_h; int configured,active;};
+struct app {struct wl_display *display; struct wl_registry *registry; struct wl_compositor *compositor; struct wl_shm *shm; struct zwlr_layer_shell_v1 *shell; struct xdg_wm_base *xdg; struct wl_seat *seat; struct wl_pointer *pointer; struct wl_keyboard *keyboard; uint32_t seat_caps; struct xkb_context *xkb; struct xkb_keymap *keymap; struct xkb_state *xkb_state; uint32_t shell_version,xdg_version; unsigned outputs; struct layer layers[3]; int failed; unsigned pending; size_t bytes;};
 static volatile sig_atomic_t stop;
 static void on_signal(int sig){(void)sig;stop=1;}
 struct allocation {struct app *app; size_t bytes;};
@@ -34,7 +35,7 @@ static int render(struct layer *l,unsigned w,unsigned h){
   uint32_t c=aurora_colors.surface;
   if(l->kind==0)c=blend(aurora_colors.bg,aurora_colors.primary,(unsigned)(((uint64_t)x*160/w+(uint64_t)y*95/h)));
   else if(l->kind==1){if(y>=h-2)c=aurora_colors.border;else if(x>=10&&x<34&&y>=8&&y<32)c=aurora_colors.primary;}
-  else {unsigned cell=x/64,dx=x%64;if(cell<5&&dx>=10&&dx<54&&y>=9&&y<49)c=cell%2?aurora_colors.tonal:aurora_colors.primary;}
+  else {unsigned cell=x/64,dx=x%64;if(cell<5&&dx>=10&&dx<54&&y>=9&&y<49)c=l->active?aurora_colors.tonal:(cell%2?aurora_colors.tonal:aurora_colors.primary);}
   p[(size_t)y*w+x]=c|0xff000000;
  }
  struct wl_shm_pool *pool=wl_shm_create_pool(l->app->shm,fd,(int32_t)len);
@@ -61,13 +62,99 @@ static void closed(void *data,struct zwlr_layer_surface_v1 *role){(void)data;(vo
 static const struct zwlr_layer_surface_v1_listener listener={.configure=configure,.closed=closed};
 static void xdg_ping(void *data,struct xdg_wm_base *xdg,uint32_t serial){(void)data;xdg_wm_base_pong(xdg,serial);}
 static const struct xdg_wm_base_listener xdg_listener={.ping=xdg_ping};
+
+static struct layer *layer_for(struct app *a,struct wl_surface *surface){
+ for(unsigned i=0;i<3;i++)if(a->layers[i].surface==surface)return &a->layers[i];
+ return NULL;
+}
+static const char *kind_name(unsigned kind){return kind==0?"background":kind==1?"panel":"dock";}
+static void pointer_enter(void *data,struct wl_pointer *pointer,uint32_t serial,struct wl_surface *surface,wl_fixed_t x,wl_fixed_t y){
+ (void)pointer;(void)serial;struct layer *l=layer_for(data,surface);
+ printf("pointer enter %s %.1f,%.1f\n",l?kind_name(l->kind):"unknown",wl_fixed_to_double(x),wl_fixed_to_double(y));fflush(stdout);
+}
+static void pointer_leave(void *data,struct wl_pointer *pointer,uint32_t serial,struct wl_surface *surface){
+ (void)pointer;(void)serial;struct layer *l=layer_for(data,surface);
+ printf("pointer leave %s\n",l?kind_name(l->kind):"unknown");fflush(stdout);
+}
+static void pointer_motion(void *data,struct wl_pointer *pointer,uint32_t time,wl_fixed_t x,wl_fixed_t y){
+ (void)data;(void)pointer;(void)time;(void)x;(void)y;
+}
+static void pointer_button(void *data,struct wl_pointer *pointer,uint32_t serial,uint32_t time,uint32_t button,uint32_t state){
+ (void)pointer;(void)serial;(void)time;struct app *a=data;
+ printf("pointer button %u %s\n",button,state?"pressed":"released");fflush(stdout);
+ if(state&&a->layers[2].configured){
+  a->layers[2].active=!a->layers[2].active;
+  if(render(&a->layers[2],a->layers[2].rendered_w,a->layers[2].rendered_h)<0){a->failed=1;stop=1;}
+ }
+}
+static void pointer_axis(void *data,struct wl_pointer *pointer,uint32_t time,uint32_t axis,wl_fixed_t value){
+ (void)data;(void)pointer;(void)time;(void)axis;(void)value;
+}
+static void pointer_frame(void *data,struct wl_pointer *pointer){(void)data;(void)pointer;}
+static void pointer_axis_source(void *data,struct wl_pointer *pointer,uint32_t source){(void)data;(void)pointer;(void)source;}
+static void pointer_axis_stop(void *data,struct wl_pointer *pointer,uint32_t time,uint32_t axis){(void)data;(void)pointer;(void)time;(void)axis;}
+static void pointer_axis_discrete(void *data,struct wl_pointer *pointer,uint32_t axis,int32_t discrete){(void)data;(void)pointer;(void)axis;(void)discrete;}
+static const struct wl_pointer_listener pointer_listener={
+ .enter=pointer_enter,.leave=pointer_leave,.motion=pointer_motion,.button=pointer_button,
+ .axis=pointer_axis,.frame=pointer_frame,.axis_source=pointer_axis_source,
+ .axis_stop=pointer_axis_stop,.axis_discrete=pointer_axis_discrete};
+static void keyboard_keymap(void *data,struct wl_keyboard *keyboard,uint32_t format,int32_t fd,uint32_t size){
+ (void)keyboard;struct app *a=data;
+ if(format!=WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1){close(fd);return;}
+ char *map=mmap(NULL,size,PROT_READ,MAP_PRIVATE,fd,0);close(fd);
+ if(map==MAP_FAILED)return;
+ if(!a->xkb)a->xkb=xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+ struct xkb_keymap *keymap=a->xkb?xkb_keymap_new_from_string(a->xkb,map,XKB_KEYMAP_FORMAT_TEXT_V1,XKB_KEYMAP_COMPILE_NO_FLAGS):NULL;
+ munmap(map,size);
+ if(!keymap)return;
+ xkb_state_unref(a->xkb_state);xkb_keymap_unref(a->keymap);
+ a->keymap=keymap;a->xkb_state=xkb_state_new(keymap);
+}
+static void keyboard_enter(void *data,struct wl_keyboard *keyboard,uint32_t serial,struct wl_surface *surface,struct wl_array *keys){
+ (void)keyboard;(void)serial;(void)keys;struct layer *l=layer_for(data,surface);
+ printf("keyboard enter %s\n",l?kind_name(l->kind):"unknown");fflush(stdout);
+}
+static void keyboard_leave(void *data,struct wl_keyboard *keyboard,uint32_t serial,struct wl_surface *surface){
+ (void)keyboard;(void)serial;struct layer *l=layer_for(data,surface);
+ printf("keyboard leave %s\n",l?kind_name(l->kind):"unknown");fflush(stdout);
+}
+static void keyboard_key(void *data,struct wl_keyboard *keyboard,uint32_t serial,uint32_t time,uint32_t key,uint32_t state){
+ (void)keyboard;(void)serial;(void)time;struct app *a=data;
+ xkb_keysym_t sym=a->xkb_state?xkb_state_key_get_one_sym(a->xkb_state,key+8):XKB_KEY_NoSymbol;
+ char name[64];xkb_keysym_get_name(sym,name,sizeof name);
+ printf("keyboard key %u %s %s\n",key,name,state?"pressed":"released");fflush(stdout);
+ if(state&&(sym==XKB_KEY_q||sym==XKB_KEY_Escape))stop=1;
+}
+static void keyboard_modifiers(void *data,struct wl_keyboard *keyboard,uint32_t serial,uint32_t depressed,uint32_t latched,uint32_t locked,uint32_t group){
+ (void)keyboard;(void)serial;struct app *a=data;
+ if(a->xkb_state)xkb_state_update_mask(a->xkb_state,depressed,latched,locked,0,0,group);
+}
+static void keyboard_repeat(void *data,struct wl_keyboard *keyboard,int32_t rate,int32_t delay){
+ (void)data;(void)keyboard;(void)rate;(void)delay;
+}
+static const struct wl_keyboard_listener keyboard_listener={
+ .keymap=keyboard_keymap,.enter=keyboard_enter,.leave=keyboard_leave,.key=keyboard_key,
+ .modifiers=keyboard_modifiers,.repeat_info=keyboard_repeat};
+static void seat_capabilities(void *data,struct wl_seat *seat,uint32_t caps){
+ struct app *a=data;a->seat_caps=caps;
+ if((caps&WL_SEAT_CAPABILITY_POINTER)&&!a->pointer){
+  a->pointer=wl_seat_get_pointer(seat);
+  if(a->pointer)wl_pointer_add_listener(a->pointer,&pointer_listener,a);
+ }
+ if((caps&WL_SEAT_CAPABILITY_KEYBOARD)&&!a->keyboard){
+  a->keyboard=wl_seat_get_keyboard(seat);
+  if(a->keyboard)wl_keyboard_add_listener(a->keyboard,&keyboard_listener,a);
+ }
+}
+static void seat_name(void *data,struct wl_seat *seat,const char *name){(void)data;(void)seat;(void)name;}
+static const struct wl_seat_listener seat_listener={.capabilities=seat_capabilities,.name=seat_name};
 static void global(void *data,struct wl_registry *r,uint32_t name,const char *iface,uint32_t version){
  struct app *a=data;
  if(!strcmp(iface,wl_compositor_interface.name)&&!a->compositor)a->compositor=wl_registry_bind(r,name,&wl_compositor_interface,1);
  else if(!strcmp(iface,wl_shm_interface.name)&&!a->shm)a->shm=wl_registry_bind(r,name,&wl_shm_interface,1);
  else if(!strcmp(iface,zwlr_layer_shell_v1_interface.name)&&!a->shell){a->shell_version=version<4?version:4;a->shell=wl_registry_bind(r,name,&zwlr_layer_shell_v1_interface,a->shell_version);}
  else if(!strcmp(iface,xdg_wm_base_interface.name)&&!a->xdg){a->xdg_version=version<6?version:6;a->xdg=wl_registry_bind(r,name,&xdg_wm_base_interface,a->xdg_version);xdg_wm_base_add_listener(a->xdg,&xdg_listener,a);}
- else if(!strcmp(iface,wl_seat_interface.name)&&!a->seat)a->seat=wl_registry_bind(r,name,&wl_seat_interface,1);
+ else if(!strcmp(iface,wl_seat_interface.name)&&!a->seat){a->seat=wl_registry_bind(r,name,&wl_seat_interface,version<5?version:5);wl_seat_add_listener(a->seat,&seat_listener,a);}
  else if(!strcmp(iface,wl_output_interface.name))a->outputs++;
 }
 static void removed(void *data,struct wl_registry *r,uint32_t name){(void)data;(void)r;(void)name;}
@@ -80,16 +167,21 @@ static int create_layer(struct app *a,unsigned kind){
  zwlr_layer_surface_v1_set_size(l->role,kind==2?320u:0u,kind==0?0u:l->h);
  zwlr_layer_surface_v1_set_anchor(l->role,kind==0?15u:kind==1?13u:2u);
  zwlr_layer_surface_v1_set_exclusive_zone(l->role,kind==0?-1:kind==1?40:0);
- /* Visual preview only: empty input region avoids intercepting existing shell. */
- struct wl_region *region=wl_compositor_create_region(a->compositor);if(!region)return -1;
- wl_surface_set_input_region(l->surface,region);wl_region_destroy(region);wl_surface_commit(l->surface);return 0;
+ if(kind==2&&a->shell_version>=4)
+  zwlr_layer_surface_v1_set_keyboard_interactivity(l->role,ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
+ if(kind==0){
+  /* Background never intercepts input. */
+  struct wl_region *region=wl_compositor_create_region(a->compositor);if(!region)return -1;
+  wl_surface_set_input_region(l->surface,region);wl_region_destroy(region);
+ }
+ wl_surface_commit(l->surface);return 0;
 }
 int main(int argc,char **argv){
  int probe=argc==2&&!strcmp(argv[1],"--probe");if(argc!=1&&!probe){fprintf(stderr,"usage: aurora-wayland-preview [--probe]\n");return 2;}
  struct app a={0};a.display=wl_display_connect(NULL);if(!a.display){fprintf(stderr,"No Wayland connection\n");return 1;}
  a.registry=wl_display_get_registry(a.display);if(!a.registry||wl_registry_add_listener(a.registry,&registry_listener,&a)<0||wl_display_roundtrip(a.display)<0)goto fail;
  if(!a.compositor||!a.shm||!a.shell){fprintf(stderr,"Required compositor, SHM or layer-shell global missing (compositor=%d shm=%d layer-shell=%d xdg=%d seat=%d outputs=%u); a wlroots-based compositor is required\n",!!a.compositor,!!a.shm,!!a.shell,!!a.xdg,!!a.seat,a.outputs);goto fail;}
- if(probe){printf("Wayland compositor, SHM and layer-shell available layer-shell-v%u xdg-wm-base-v%u seat=%d outputs=%u\n",a.shell_version,a.xdg_version,!!a.seat,a.outputs);wl_display_disconnect(a.display);return 0;}
+ if(probe){printf("Wayland compositor, SHM and layer-shell available layer-shell-v%u xdg-wm-base-v%u seat=%d seat-caps=%u outputs=%u\n",a.shell_version,a.xdg_version,!!a.seat,a.seat_caps,a.outputs);wl_display_disconnect(a.display);return 0;}
  palette_apply(0x9853e7,false);signal(SIGINT,on_signal);signal(SIGTERM,on_signal);
  for(unsigned i=0;i<3;i++)if(create_layer(&a,i)<0)goto fail;
  while(!stop){
