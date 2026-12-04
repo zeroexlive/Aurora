@@ -43,6 +43,7 @@ typedef struct {
     /* Panel taskbar window buttons (current workspace). */
     bool clock_12h;
     bool taskbar_on;
+    char keyboard[8];
     int taskbar_count;
     int taskbar_overflow;
     struct ui_taskbar_entry {

@@ -311,6 +311,7 @@ static void paint(aurora_ui*u,ui_surface s,const ui_state*st){int w=u->width*100
    label_center(u,w/2-110,9,14,0xffffff,clock,220);
   }else if(w>=420)label(u,w-270,10,13,0xffffff,clock);
   if(w>=1000)for(int i=0;i<st->sni_count&&i<8;i++){int ix=w-360-26*(st->sni_count-i);if(!draw_app_icon(u,ix,6,24,st->sni_icons[i],AURORA_SURFACE))rect(u,ix,6,24,24,8,AURORA_TONAL);}
+  if(w>=1000&&st->keyboard[0]){char kb[8];snprintf(kb,sizeof kb,"%s",st->keyboard);for(char*c=kb;*c;c++)if(*c>='a'&&*c<='z')*c=(char)(*c-'a'+'A');rect(u,w-160,6,40,24,12,0x39406e);label_center(u,w-160,10,12,0xffffff,kb,40);}
   rect(u,w-110,4,96,28,14,st->popup?AURORA_PRIMARY:0x39406e);label_center(u,w-110,10,13,0xffffff,"Controls",96);
  }
 

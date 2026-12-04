@@ -259,7 +259,7 @@ and shortcuts, Mouse/Touchpad, Accessibility settings.
 | Resolution, refresh, rotation | Missing | Outputs reported in status/settings | Cannot change mode, rotation, position, primary, mirroring | P0: display configuration with timed revert |
 | Scaling and DPI | Partial | DPI buckets and AURORA_UI_SCALE override | Fractional scaling, per-output scale, text scaling incomplete | P1: fractional and per-output scale |
 | Night light and color profiles | Missing | None | No blue-light filter, ICC, gamma, calibration | P2: night light |
-| Keyboard layout | Partial | Settings Input layout picker (us/ir/de/fr/es/ru/ara/tr) applied via setxkbmap at startup/reload | No indicator, variants, compose, multi-layout switching | P1: indicator |
+| Keyboard layout | Partial | Settings Input layout picker (us/ir/de/fr/es/ru/ara/tr) applied via setxkbmap at startup/reload; panel layout indicator | No variants, compose, multi-layout switching | P1: multi-layout |
 | Key repeat | Partial | Key repeat on/off setting | No delay/rate sliders | P2: repeat sliders |
 | Global shortcuts | Partial | Super+D/E/L, Ctrl+Alt+T, Print via XGrabKey | Fixed set, Wayland none | P1: editor |
 | Mouse and touchpad | Partial | Pointer speed slow/normal/fast | No acceleration, natural scroll, tap-to-click, disable while typing | P1: touchpad settings |
