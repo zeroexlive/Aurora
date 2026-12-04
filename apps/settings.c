@@ -61,6 +61,8 @@ static row rows[] = {
      {"normal", "slow", "fast"}, 3, 0, 4},
     {"key-repeat", "Key repeat", {"on", "off"}, 2, 0, 4},
     {"idle-action", "Idle action", {"off", "suspend"}, 2, 0, 4},
+    {"keyboard-layout", "Keyboard layout",
+     {"us", "ir", "de", "fr", "es", "ru", "ara", "tr"}, 8, 0, 4},
     {"panel-position", "Panel position", {"top", "bottom"}, 2, 0, 8},
     {"dock-size", "Dock size",
      {"small", "normal", "large"}, 3, 1, 8},
