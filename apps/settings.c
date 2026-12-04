@@ -7,6 +7,7 @@
  */
 #include "settings.h"
 #include "display.h"
+#include "ui_scale.h"
 #include "../platform/x11/display_query.h"
 
 #include <X11/Xlib.h>
@@ -56,6 +57,8 @@ static int current_page;
 #define ROW_HEIGHT 44
 #define HEADER 64
 #define FOOTER 56
+static int scale = 100;
+static int sc(int v) { return aurora_scale_px(scale, v); }
 
 static void load_rows(void)
 {
@@ -119,9 +122,10 @@ int main(void)
     }
     load_rows();
     int screen = DefaultScreen(display);
+    scale = aurora_ui_scale_percent(display);
     int height = HEADER + 6 * ROW_HEIGHT + FOOTER;
     Window window = XCreateSimpleWindow(
-        display, RootWindow(display, screen), 0, 0, WIDTH, height, 0,
+        display, RootWindow(display, screen), 0, 0, sc(WIDTH), sc(height), 0,
         BlackPixel(display, screen), 0x171126);
     XStoreName(display, window, "Aurora Settings");
     XClassHint hint = {"aurora-settings-app", "AuroraSettings"};
@@ -141,7 +145,8 @@ int main(void)
             (Atom)event.xclient.data.l[0] == delete_atom)
             break;
         if (event.type == ButtonPress) {
-            int x = event.xbutton.x, y = event.xbutton.y;
+            int x = aurora_logical_px(scale, event.xbutton.x);
+            int y = aurora_logical_px(scale, event.xbutton.y);
             if (y >= 28 && y < HEADER && x >= 16) {
                 int page = (x - 16) / 50;
                 if (page >= 0 && page < PAGE_COUNT)
@@ -170,18 +175,17 @@ int main(void)
         }
         if (event.type == Expose || event.type == ButtonPress) {
             XSetForeground(display, gc, 0x171126);
-            XFillRectangle(display, window, gc, 0, 0, WIDTH, height);
+            XFillRectangle(display, window, gc, sc(0), sc(0), sc(WIDTH), sc(height));
             XSetForeground(display, gc, 0xffffff);
-            XDrawString(display, window, gc, 20, 20, "Aurora Settings",
+            XDrawString(display, window, gc, sc(20), sc(20), "Aurora Settings",
                         15);
             for (int page = 0; page < PAGE_COUNT; page++) {
                 XSetForeground(display, gc,
                                page == current_page ? 0x9853e7
                                                     : 0x2a1b47);
-                XFillRectangle(display, window, gc, 16 + page * 50,
-                               28, 46, 28);
+                XFillRectangle(display, window, gc, sc(16 + page * 50), sc(28), sc(46), sc(28));
                 XSetForeground(display, gc, 0xffffff);
-                XDrawString(display, window, gc, 20 + page * 50, 46,
+                XDrawString(display, window, gc, sc(20 + page * 50), sc(46),
                             pages[page], (int)strlen(pages[page]));
             }
             if (current_page == 2) {
@@ -198,15 +202,13 @@ int main(void)
                              layout.count, primary->width,
                              primary->height, primary->x, primary->y);
                     XSetForeground(display, gc, 0xffffff);
-                    XDrawString(display, window, gc, 20,
-                                HEADER + 4 * ROW_HEIGHT, info,
+                    XDrawString(display, window, gc, sc(20), sc(HEADER + 4 * ROW_HEIGHT), info,
                                 (int)strlen(info));
                     snprintf(info, sizeof info,
                              "DPI %d  Scale %d%%  Depth %d", dpi,
                              display_scale_percent(dpi),
                              DefaultDepth(display, screen));
-                    XDrawString(display, window, gc, 20,
-                                HEADER + 4 * ROW_HEIGHT + 24, info,
+                    XDrawString(display, window, gc, sc(20), sc(HEADER + 4 * ROW_HEIGHT + 24), info,
                                 (int)strlen(info));
                 }
             }
@@ -222,8 +224,7 @@ int main(void)
                 XSetForeground(display, gc, 0xffffff);
                 for (size_t i = 0;
                      i < sizeof shortcuts / sizeof *shortcuts; i++)
-                    XDrawString(display, window, gc, 20,
-                                HEADER + 30 + (int)i * 28,
+                    XDrawString(display, window, gc, sc(20), sc(HEADER + 30 + (int)i * 28),
                                 shortcuts[i],
                                 (int)strlen(shortcuts[i]));
             }
@@ -251,16 +252,14 @@ int main(void)
                         char info[320];
                         snprintf(info, sizeof info, "%s  %s",
                                  entry->d_name, state);
-                        XDrawString(display, window, gc, 20,
-                                    HEADER + 30 + line * 28, info,
+                        XDrawString(display, window, gc, sc(20), sc(HEADER + 30 + line * 28), info,
                                     (int)strlen(info));
                         line++;
                     }
                     closedir(dir);
                 }
                 if (!line)
-                    XDrawString(display, window, gc, 20,
-                                HEADER + 30,
+                    XDrawString(display, window, gc, sc(20), sc(HEADER + 30),
                                 "No network interfaces found", 27);
             }
             if (current_page == 6) {
@@ -272,28 +271,26 @@ int main(void)
                     while (line < 6 &&
                            fgets(line_text, sizeof line_text, f)) {
                         line_text[strcspn(line_text, "\n")] = '\0';
-                        XDrawString(display, window, gc, 20,
-                                    HEADER + 30 + line * 28,
+                        XDrawString(display, window, gc, sc(20), sc(HEADER + 30 + line * 28),
                                     line_text,
                                     (int)strlen(line_text));
                         line++;
                     }
                     fclose(f);
                 } else {
-                    XDrawString(display, window, gc, 20, HEADER + 30,
+                    XDrawString(display, window, gc, sc(20), sc(HEADER + 30),
                                 "No audio devices detected", 25);
                 }
-                XDrawString(display, window, gc, 20,
-                            HEADER + 30 + 6 * 28,
+                XDrawString(display, window, gc, sc(20), sc(HEADER + 30 + 6 * 28),
                             "Volume is in the control center", 31);
             }
             if (current_page == 7) {
                 XSetForeground(display, gc, 0xffffff);
-                XDrawString(display, window, gc, 20, HEADER + 30,
+                XDrawString(display, window, gc, sc(20), sc(HEADER + 30),
                             "Aurora Native 0.22 (alpha)", 26);
-                XDrawString(display, window, gc, 20, HEADER + 58,
+                XDrawString(display, window, gc, sc(20), sc(HEADER + 58),
                             "Settings schema version 1", 25);
-                XDrawString(display, window, gc, 20, HEADER + 86,
+                XDrawString(display, window, gc, sc(20), sc(HEADER + 86),
                             "Independent lightweight Linux desktop", 37);
             }
             int slot = 0;
@@ -302,28 +299,25 @@ int main(void)
                     continue;
                 int y = HEADER + slot++ * ROW_HEIGHT;
                 XSetForeground(display, gc, 0x2a1b47);
-                XFillRectangle(display, window, gc, 16, y + 4,
-                               WIDTH - 32, ROW_HEIGHT - 8);
+                XFillRectangle(display, window, gc, sc(16), sc(y + 4), sc(WIDTH - 32), sc(ROW_HEIGHT - 8));
                 XSetForeground(display, gc, 0xffffff);
-                XDrawString(display, window, gc, 28, y + 27,
+                XDrawString(display, window, gc, sc(28), sc(y + 27),
                             rows[i].label,
                             (int)strlen(rows[i].label));
                 const char *value = rows[i].values[rows[i].selected];
-                XDrawString(display, window, gc, WIDTH - 130, y + 27,
+                XDrawString(display, window, gc, sc(WIDTH - 130), sc(y + 27),
                             value, (int)strlen(value));
             }
             int fy = height - FOOTER;
             XSetForeground(display, gc, 0x9853e7);
-            XFillRectangle(display, window, gc, 16, fy + 8,
-                           WIDTH / 2 - 24, 40);
+            XFillRectangle(display, window, gc, sc(16), sc(fy + 8), sc(WIDTH / 2 - 24), sc(40));
             XSetForeground(display, gc, 0x2a1b47);
-            XFillRectangle(display, window, gc, WIDTH / 2 + 8, fy + 8,
-                           WIDTH / 2 - 24, 40);
+            XFillRectangle(display, window, gc, sc(WIDTH / 2 + 8), sc(fy + 8), sc(WIDTH / 2 - 24), sc(40));
             XSetForeground(display, gc, 0xffffff);
-            XDrawString(display, window, gc, 36, fy + 33, "Apply", 5);
-            XDrawString(display, window, gc, WIDTH / 2 + 28, fy + 33,
+            XDrawString(display, window, gc, sc(36), sc(fy + 33), "Apply", 5);
+            XDrawString(display, window, gc, sc(WIDTH / 2 + 28), sc(fy + 33),
                         "Close", 5);
-            XDrawString(display, window, gc, 20, height - FOOTER - 8, status,
+            XDrawString(display, window, gc, sc(20), sc(height - FOOTER - 8), status,
                         (int)strlen(status));
             XFlush(display);
         }

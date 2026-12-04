@@ -19,6 +19,7 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include "ui_scale.h"
 
 /* Minimal stable PAM ABI (security/pam_appl.h equivalents). */
 struct pam_message {
@@ -107,6 +108,7 @@ int main(void)
     int screen = DefaultScreen(display);
     int width = DisplayWidth(display, screen);
     int height = DisplayHeight(display, screen);
+    int scale = aurora_ui_scale_percent(display);
     XSetWindowAttributes attributes = {.override_redirect = True,
                                        .background_pixel = 0x171126};
     Window window = XCreateWindow(
@@ -179,18 +181,18 @@ int main(void)
             XSetForeground(display, gc, 0x171126);
             XFillRectangle(display, window, gc, 0, 0, width, height);
             XSetForeground(display, gc, 0xffffff);
-            XDrawString(display, window, gc, width / 2 - 60,
-                        height / 2 - 40, "Aurora Locked", 13);
-            XDrawString(display, window, gc, width / 2 - 60,
-                        height / 2 - 16, status, (int)strlen(status));
+            XDrawString(display, window, gc, width / 2 - aurora_scale_px(scale, 60),
+                        height / 2 - aurora_scale_px(scale, 40), "Aurora Locked", 13);
+            XDrawString(display, window, gc, width / 2 - aurora_scale_px(scale, 60),
+                        height / 2 - aurora_scale_px(scale, 16), status, (int)strlen(status));
             char dots[64];
             size_t shown = length < sizeof dots - 1
                                ? length
                                : sizeof dots - 1;
             memset(dots, '*', shown);
             dots[shown] = '\0';
-            XDrawString(display, window, gc, width / 2 - 60,
-                        height / 2 + 16, dots, (int)shown);
+            XDrawString(display, window, gc, width / 2 - aurora_scale_px(scale, 60),
+                        height / 2 + aurora_scale_px(scale, 16), dots, (int)shown);
             XFlush(display);
         }
     }

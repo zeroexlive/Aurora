@@ -13,6 +13,7 @@
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "ui_scale.h"
 
 #define MAX_CLIPS 100
 
@@ -30,7 +31,7 @@ static char status[256] = "Capture is manual/opt-in";
 static Display *display;
 static Window window;
 static GC gc;
-static int width = 640, height = 480;
+static int width = 640, height = 480, scale = 100;
 
 static void refresh(void)
 {
@@ -95,18 +96,20 @@ static bool run_backend(const char *command, long id)
            WEXITSTATUS(result) == 0;
 }
 
+static int sc(int value) { return aurora_scale_px(scale, value); }
+
 static void fill(int x, int y, int w, int h, unsigned long color)
 {
     XSetForeground(display, gc, color);
-    XFillRectangle(display, window, gc, x, y, (unsigned)w,
-                   (unsigned)h);
+    XFillRectangle(display, window, gc, sc(x), sc(y),
+                   (unsigned)sc(w), (unsigned)sc(h));
 }
 
 static void text(int x, int y, const char *value,
                  unsigned long color)
 {
     XSetForeground(display, gc, color);
-    XDrawString(display, window, gc, x, y, value,
+    XDrawString(display, window, gc, sc(x), sc(y), value,
                 (int)strlen(value));
 }
 
@@ -147,8 +150,9 @@ int main(void)
         return 1;
     }
     int screen = DefaultScreen(display);
+    scale = aurora_ui_scale_percent(display);
     window = XCreateSimpleWindow(display, RootWindow(display, screen),
-                                 40, 40, width, height, 0, 0,
+                                 40, 40, sc(width), sc(height), 0, 0,
                                  0x171126);
     XStoreName(display, window, "Aurora Clipboard");
     Atom close_atom = XInternAtom(display, "WM_DELETE_WINDOW", False);
@@ -166,11 +170,12 @@ int main(void)
             (Atom)event.xclient.data.l[0] == close_atom)
             break;
         if (event.type == ConfigureNotify) {
-            width = event.xconfigure.width;
-            height = event.xconfigure.height;
+            width = aurora_logical_px(scale, event.xconfigure.width);
+            height = aurora_logical_px(scale, event.xconfigure.height);
         } else if (event.type == ButtonPress &&
                    event.xbutton.button == 1) {
-            int x = event.xbutton.x, y = event.xbutton.y;
+            int x = aurora_logical_px(scale, event.xbutton.x);
+            int y = aurora_logical_px(scale, event.xbutton.y);
             if (y >= 40 && y < 68 && x >= 16) {
                 int button = (x - 16) / 100;
                 long id = selected >= 0 ? clips[selected].id : -1;

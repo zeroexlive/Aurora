@@ -151,7 +151,8 @@ under Openbox on a real session is still outstanding.
   2026-12-04 (dock/launcher/popups stay on the primary output);
   DPI UI scaling for shell surfaces, renderer coordinates/fonts,
   tray and hit areas added 2026-12-04 (`AURORA_UI_SCALE` overrides
-  the DPI-derived 100-250% bucket; standalone apps not yet scaled).
+  the DPI-derived 100-250% bucket; standalone Files/Settings/
+  Clipboard/Screenshot/Locker scaled the same day).
 - x86_64, ARM64 and ARMv7 verification on real targets or emulation.
 - Repeatable performance measurement with methodology recorded:
   benchmark harness, Xlib/CUI Xvfb baselines, 60-second idle, mixed
