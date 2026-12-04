@@ -17,6 +17,70 @@ static void text(Display*d,Drawable w,GC gc,int x,int y,unsigned c,const char*s)
 static void card(Display*d,Drawable w,GC gc,int x,int y,int ww,int hh,unsigned c){ink(d,gc,c);int r=22;if(r>hh/2)r=hh/2;if(r>ww/2)r=ww/2;XFillRectangle(d,w,gc,x+r,y,ww-2*r,hh);XFillRectangle(d,w,gc,x,y+r,ww,hh-2*r);for(int i=0;i<4;i++)XFillArc(d,w,gc,x+(i%2)*(ww-2*r),y+(i/2)*(hh-2*r),2*r,2*r,0,360*64);}
 static void gauge(Display*d,Drawable w,GC gc,int x,int y,int val,const char*name){ink(d,gc,AURORA_BORDER);XSetLineAttributes(d,gc,5,LineSolid,CapRound,JoinRound);XDrawArc(d,w,gc,x,y,48,48,0,360*64);if(val>=0){ink(d,gc,AURORA_PRIMARY);XDrawArc(d,w,gc,x,y,48,48,90*64,-val*360*64/100);}XSetLineAttributes(d,gc,0,LineSolid,CapButt,JoinMiter);char b[16];if(val>=0)snprintf(b,sizeof b,"%d%%",val);else strcpy(b,"--");text(d,w,gc,x+10,y+28,AURORA_INK,b);text(d,w,gc,x+10,y+65,AURORA_INK,name);}
 static void rate(char*b,size_t n,double v){if(v<0)snprintf(b,n,"--");else if(v>=1048576)snprintf(b,n,"%.1f MiB/s",v/1048576);else snprintf(b,n,"%.1f KiB/s",v/1024);}
-void widgets_draw(Display*d,Drawable w,GC gc,int width,int height,const widget_stats*s,bool lite){if(width<340||height<480)return;int x=24,y=56;
- /* Reference-inspired hero clock + search pill, top center. */
- if(width>=900){time_t ht=time(NULL);struct tm htm;if(localtime_r(&ht,&htm)){char hb[64];strftime(hb,sizeof hb,"%H:%M",&htm);int tw=0;int mw=aurora_font_measure(d,64,hb);tw=mw>0?mw:170;text_size(d,w,gc,(width-tw)/2,120,64,0xffffff,hb);strftime(hb,sizeof hb,"%A, %d %B",&htm);mw=aurora_font_measure(d,16,hb);tw=mw>0?mw:140;text_size(d,w,gc,(width-tw)/2,148,16,0xffffff,hb);card(d,w,gc,width/2-150,164,300,36,AURORA_SURFACE);text(d,w,gc,width/2-118,187,AURORA_MUTED,"Search apps");}}time_t t=time(NULL);struct tm tm;if(!localtime_r(&t,&tm))return;char b[64];card(d,w,gc,x,y,330,100,AURORA_SURFACE);strftime(b,sizeof b,"%A, %d %B",&tm);text(d,w,gc,x+18,y+25,AURORA_MUTED,b);strftime(b,sizeof b,"%H:%M",&tm);text_size(d,w,gc,x+18,y+68,34,AURORA_TEXT,b);text(d,w,gc,x+18,y+86,AURORA_MUTED,"AURORA / YOUR WORKSPACE");y+=112;card(d,w,gc,x,y,330,116,AURORA_TONAL);text(d,w,gc,x+18,y+22,AURORA_INK,"SYSTEM OVERVIEW");gauge(d,w,gc,x+36,y+34,s->cpu,"CPU");gauge(d,w,gc,x+141,y+34,s->ram,"RAM");gauge(d,w,gc,x+246,y+34,s->disk,"Disk");y+=128;card(d,w,gc,x,y,330,78,AURORA_SURFACE);text(d,w,gc,x+18,y+22,AURORA_MUTED,"NETWORK / non-loopback");char r[32],q[32];rate(r,sizeof r,s->rx);rate(q,sizeof q,s->tx);snprintf(b,sizeof b,"Down %s",r);text(d,w,gc,x+18,y+43,AURORA_TEXT,b);snprintf(b,sizeof b,"Up   %s",q);text(d,w,gc,x+18,y+63,AURORA_TEXT,b);y+=90;if(height<y+246||lite)return;card(d,w,gc,x,y,330,166,AURORA_SURFACE);strftime(b,sizeof b,"%B %Y",&tm);text(d,w,gc,x+18,y+21,AURORA_TEXT,b);text(d,w,gc,x+18,y+42,AURORA_MUTED,"Mo   Tu   We   Th   Fr   Sa   Su");struct tm first=tm;first.tm_mday=1;first.tm_hour=12;mktime(&first);int offset=(first.tm_wday+6)%7;struct tm next=first;next.tm_mon++;next.tm_mday=0;mktime(&next);for(int day=1;day<=next.tm_mday;day++){int j=offset+day-1,xx=x+22+(j%7)*44,yy=y+61+(j/7)*18;if(day==tm.tm_mday){ink(d,gc,AURORA_PRIMARY);XFillRectangle(d,w,gc,xx-3,yy-12,24,16);}snprintf(b,sizeof b,"%2d",day);text(d,w,gc,xx,yy,day==tm.tm_mday?AURORA_ON_PRIMARY:AURORA_TEXT,b);}}
+void widgets_draw(Display*d,Drawable w,GC gc,int width,int height,const widget_stats*s,bool lite)
+{
+    if (width < 340 || height < 480)
+        return;
+    time_t t = time(NULL);
+    struct tm tm;
+    if (!localtime_r(&t, &tm))
+        return;
+    char b[64];
+    /* Reference-inspired hero clock + search pill, top center. */
+    if (width >= 900) {
+        strftime(b, sizeof b, "%H:%M", &tm);
+        int mw = aurora_font_measure(d, 64, b);
+        text_size(d, w, gc, (width - (mw > 0 ? mw : 170)) / 2, 120,
+                  64, 0xffffff, b);
+        strftime(b, sizeof b, "%A, %d %B", &tm);
+        mw = aurora_font_measure(d, 16, b);
+        text_size(d, w, gc, (width - (mw > 0 ? mw : 140)) / 2, 148,
+                  16, 0xffffff, b);
+        card(d, w, gc, width / 2 - 190, 164, 380, 38,
+             AURORA_SURFACE);
+        text(d, w, gc, width / 2 - 160, 188, AURORA_MUTED,
+             "Search apps, files...");
+    }
+    if (width >= 1200 && !lite) {
+        /* Flat bento row under the hero, like the reference. */
+        int total = 150 + 16 + 330 + 16 + 250;
+        int x = (width - total) / 2;
+        int y = 224;
+        card(d, w, gc, x, y, 150, 116, AURORA_PRIMARY);
+        strftime(b, sizeof b, "%b", &tm);
+        text(d, w, gc, x + 18, y + 28, 0xffffff, b);
+        strftime(b, sizeof b, "%d", &tm);
+        text_size(d, w, gc, x + 18, y + 76, 40, 0xffffff, b);
+        strftime(b, sizeof b, "%a", &tm);
+        text(d, w, gc, x + 18, y + 100, 0xffffff, b);
+        x += 166;
+        card(d, w, gc, x, y, 330, 116, AURORA_SURFACE);
+        text(d, w, gc, x + 18, y + 22, AURORA_MUTED, "SYSTEM");
+        gauge(d, w, gc, x + 36, y + 34, s->cpu, "CPU");
+        gauge(d, w, gc, x + 141, y + 34, s->ram, "RAM");
+        gauge(d, w, gc, x + 246, y + 34, s->disk, "Disk");
+        x += 346;
+        card(d, w, gc, x, y, 250, 116, AURORA_SURFACE);
+        text(d, w, gc, x + 18, y + 22, AURORA_MUTED, "NETWORK");
+        char r[32], q[32];
+        rate(r, sizeof r, s->rx);
+        rate(q, sizeof q, s->tx);
+        snprintf(b, sizeof b, "Down %s", r);
+        text(d, w, gc, x + 18, y + 52, AURORA_TEXT, b);
+        snprintf(b, sizeof b, "Up   %s", q);
+        text(d, w, gc, x + 18, y + 76, AURORA_TEXT, b);
+        return;
+    }
+    int x = 24, y = 56;
+    card(d, w, gc, x, y, 330, 100, AURORA_SURFACE);
+    strftime(b, sizeof b, "%A, %d %B", &tm);
+    text(d, w, gc, x + 18, y + 25, AURORA_MUTED, b);
+    strftime(b, sizeof b, "%H:%M", &tm);
+    text_size(d, w, gc, x + 18, y + 68, 34, AURORA_TEXT, b);
+    y += 112;
+    card(d, w, gc, x, y, 330, 116, AURORA_TONAL);
+    text(d, w, gc, x + 18, y + 22, AURORA_INK, "SYSTEM OVERVIEW");
+    gauge(d, w, gc, x + 36, y + 34, s->cpu, "CPU");
+    gauge(d, w, gc, x + 141, y + 34, s->ram, "RAM");
+    gauge(d, w, gc, x + 246, y + 34, s->disk, "Disk");
+}
