@@ -355,16 +355,20 @@ static void paint(aurora_ui*u,ui_surface s,const ui_state*st){int w=u->width*100
  }
  else if(s==UI_POPUP){
   panel(u,5,5,w-12,h-12,34,st->profile);
-  label(u,22,16,22,AURORA_TEXT,"Control Center");pill(u,270,16,70,32,"Close",false);
+  rect(u,20,14,40,40,20,AURORA_PRIMARY);label_center(u,20,22,20,0xffffff,"A",40);
+  label(u,72,16,17,AURORA_TEXT,"Aurora");label(u,72,36,12,AURORA_MUTED,"Linux Desktop");
+  pill(u,270,16,70,32,"Close",false);
   const control_state*c=&st->controls;char b[128];
   rect(u,20,60,154,54,20,c->wifi==1?AURORA_PRIMARY:AURORA_TONAL);label(u,34,68,15,c->wifi==1?0xffffff:AURORA_INK,"Wi-Fi");label(u,34,90,12,c->wifi==1?0xffffff:AURORA_MUTED,c->wifi<0?"Unavailable":c->wifi?"On":"Off");
   rect(u,184,60,156,54,20,c->bluetooth==1?AURORA_PRIMARY:AURORA_TONAL);label(u,198,68,15,c->bluetooth==1?0xffffff:AURORA_INK,"Bluetooth");label(u,198,90,12,c->bluetooth==1?0xffffff:AURORA_MUTED,c->bluetooth<0?"Unavailable":c->bluetooth?"On":"Off");
-  rect(u,20,122,154,54,20,st->dnd?AURORA_PRIMARY:AURORA_TONAL);label(u,34,130,15,st->dnd?0xffffff:AURORA_INK,"Do Not Disturb");label(u,34,152,12,st->dnd?0xffffff:AURORA_MUTED,st->dnd?"On":"Off");
+  rect(u,20,122,154,54,20,st->dnd?AURORA_PRIMARY:AURORA_TONAL);label(u,34,130,15,st->dnd?0xffffff:AURORA_INK,"DND");label(u,34,152,12,st->dnd?0xffffff:AURORA_MUTED,st->dnd?"On":"Off");
   rect(u,184,122,156,54,20,st->dark?AURORA_PRIMARY:AURORA_TONAL);label(u,198,130,15,st->dark?0xffffff:AURORA_INK,"Dark Mode");label(u,198,152,12,st->dark?0xffffff:AURORA_MUTED,st->dark?"On":"Off");
+  rect(u,118,140,40,20,10,st->dnd?0xffffff:AURORA_BORDER);rect(u,st->dnd?140:122,143,14,14,7,st->dnd?AURORA_PRIMARY:0xffffff);
+  rect(u,284,140,40,20,10,st->dark?0xffffff:AURORA_BORDER);rect(u,st->dark?306:288,143,14,14,7,st->dark?AURORA_PRIMARY:0xffffff);
   snprintf(b,sizeof b,"Brightness: %s",c->brightness<0?"Unavailable":"");if(c->brightness>=0)snprintf(b,sizeof b,"Brightness: %d%%",c->brightness);
-  label(u,24,186,13,AURORA_TEXT,b);rect(u,24,204,312,28,14,AURORA_BG);if(c->brightness>=0)rect(u,24,204,312*(c->brightness>100?100:c->brightness)/100,28,14,AURORA_PRIMARY);
+  label(u,24,186,13,AURORA_TEXT,b);rect(u,24,204,312,28,14,AURORA_BG);if(c->brightness>=0){rect(u,24,204,312*(c->brightness>100?100:c->brightness)/100,28,14,AURORA_PRIMARY);rect(u,24+312*(c->brightness>100?100:c->brightness)/100-9,209,18,18,9,0xffffff);}
   snprintf(b,sizeof b,"Volume: %s",c->volume<0?"Unavailable":"");if(c->volume>=0)snprintf(b,sizeof b,"Volume: %d%%",c->volume);
-  label(u,24,242,13,AURORA_TEXT,b);rect(u,24,260,252,28,14,AURORA_BG);if(c->volume>=0)rect(u,24,260,252*(c->volume>100?100:c->volume)/100,28,14,AURORA_PRIMARY);
+  label(u,24,242,13,AURORA_TEXT,b);rect(u,24,260,252,28,14,AURORA_BG);if(c->volume>=0){rect(u,24,260,252*(c->volume>100?100:c->volume)/100,28,14,AURORA_PRIMARY);rect(u,24+252*(c->volume>100?100:c->volume)/100-9,265,18,18,9,0xffffff);}
   pill(u,282,260,58,28,c->mute==1?"Sound":"Mute",c->mute==1);
   label(u,24,298,12,AURORA_MUTED,"Now playing");label_fit(u,24,314,13,AURORA_TEXT,c->media[0]?c->media:"Nothing playing",312);
   pill(u,24,334,96,30,"Previous",false);pill(u,132,334,96,30,"Play/Pause",true);pill(u,240,334,96,30,"Next",false);
