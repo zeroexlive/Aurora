@@ -33,8 +33,8 @@ parity, P2 = goodies/polish, P3 = niche or later.
 | Status | Rows |
 | --- | ---: |
 | Done | 4 |
-| Partial | 123 |
-| Missing | 55 |
+| Partial | 124 |
+| Missing | 54 |
 | External dependency | 4 |
 | Total | 186 |
 
@@ -245,7 +245,7 @@ lid/AC/battery policies, power profiles.
 | Power profiles | Missing | Performance profile is shell-only | No power-profiles-daemon or TLP integration | P2: profile switching |
 | Brightness | Partial | brightnessctl in controls worker | No keyboard brightness keys, per-display, night dimming | P1: brightness keys and OSD |
 | Screen locker | Partial | `apps/locker.c` fullscreen grab, PAM via dlopen, fail closed | Successful unlock and display-manager session unproven | P0: prove unlock on real account/VM |
-| Screensaver | Missing | Screen blank only | No screensaver themes, clock, message, lock delay | P2: simple screensaver |
+| Screensaver | Partial | Clock screensaver (gradient, drifting clock) after idle timeout, Settings Display toggle | One theme, no lock delay/message | P2: themes |
 | Lock on suspend and lid | Missing | None | Suspend may resume unlocked depending on system | P0: lock-before-suspend hook |
 
 ## 10. Display, input, keyboard, mouse, accessibility

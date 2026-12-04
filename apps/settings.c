@@ -56,6 +56,7 @@ static row rows[] = {
     {"toolkit-integration", "GTK/Qt integration", {"off", "on"}, 2, 0, 2},
     {"screensaver", "Screen blank (min)",
      {"off", "5", "10", "30"}, 4, 0, 3},
+    {"screensaver-mode", "Screensaver", {"off", "clock"}, 2, 0, 3},
     {"pointer-speed", "Pointer speed",
      {"normal", "slow", "fast"}, 3, 0, 4},
     {"key-repeat", "Key repeat", {"on", "off"}, 2, 0, 4},

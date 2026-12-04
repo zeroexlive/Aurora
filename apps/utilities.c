@@ -728,6 +728,70 @@ static int run_search(void)
     }
 }
 
+/* ---------------- screensaver ---------------- */
+
+static int run_screensaver(void)
+{
+    palette_apply_from_settings();
+    display = XOpenDisplay(NULL);
+    if (!display)
+        return 1;
+    int screen = DefaultScreen(display);
+    int w = DisplayWidth(display, screen);
+    int h = DisplayHeight(display, screen);
+    win_w = w;
+    win_h = h;
+    scale = 100;
+    XSetWindowAttributes attrs = {.override_redirect = True};
+    window = XCreateWindow(display, RootWindow(display, screen), 0,
+                           0, (unsigned)w, (unsigned)h, 0,
+                           CopyFromParent, InputOutput,
+                           CopyFromParent, CWOverrideRedirect,
+                           &attrs);
+    XStoreName(display, window, "Aurora Screensaver");
+    XSelectInput(display, window,
+                 ExposureMask | ButtonPressMask | KeyPressMask |
+                     PointerMotionMask);
+    gc = XCreateGC(display, window, 0, NULL);
+    XMapRaised(display, window);
+    XGrabKeyboard(display, window, True, GrabModeAsync,
+                  GrabModeAsync, CurrentTime);
+    time_t started = time(NULL);
+    int frame = 0;
+    for (;;) {
+        while (XPending(display)) {
+            XEvent e;
+            XNextEvent(display, &e);
+            if ((e.type == KeyPress || e.type == ButtonPress) &&
+                time(NULL) - started > 1)
+                return 0;
+        }
+        for (int y = 0; y < h; y += 4) {
+            int t = y * 255 / (h ? h : 1);
+            unsigned long color =
+                ((unsigned long)(36 + t / 3) << 16) |
+                ((unsigned long)(23 + t / 6) << 8) |
+                (unsigned long)(57 + t / 2);
+            fill(0, y, w, 4, color);
+        }
+        time_t now = time(NULL);
+        struct tm tm;
+        localtime_r(&now, &tm);
+        char clock_text[16], date_text[64];
+        strftime(clock_text, sizeof clock_text, "%H:%M", &tm);
+        strftime(date_text, sizeof date_text, "%A %d %B", &tm);
+        int drift_x = (frame / 30) % 120 - 60;
+        int drift_y = (frame / 45) % 80 - 40;
+        text(w / 2 - 130 + drift_x, h / 2 + drift_y, clock_text,
+             0xffffff, 96);
+        text(w / 2 - 90 + drift_x, h / 2 + 44 + drift_y,
+             date_text, 0xd8cffb, 22);
+        XFlush(display);
+        frame++;
+        usleep(100000);
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
@@ -742,6 +806,8 @@ int main(int argc, char **argv)
         return run_notes(argc > 2 ? argv[2] : NULL);
     if (!strcmp(argv[1], "tasks"))
         return run_tasks();
+    if (!strcmp(argv[1], "screensaver"))
+        return run_screensaver();
     if (!strcmp(argv[1], "search"))
         return run_search();
     if (!strcmp(argv[1], "recent"))
