@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Autostart
+Exec=aurora-utilities autostart
+Icon=preferences-system
+Categories=Settings;System;

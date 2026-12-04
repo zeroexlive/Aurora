@@ -33,8 +33,8 @@ parity, P2 = goodies/polish, P3 = niche or later.
 | Status | Rows |
 | --- | ---: |
 | Done | 4 |
-| Partial | 120 |
-| Missing | 58 |
+| Partial | 121 |
+| Missing | 57 |
 | External dependency | 4 |
 | Total | 186 |
 
@@ -161,7 +161,7 @@ backed by xfconf.
 | Audio settings | Partial | Audio page lists devices; controls volume/mute | No device/profile selection, per-app volume, mic test | P1: PulseAudio/PipeWire device UI |
 | Power settings | Partial | Screen blank, idle suspend, battery warnings | No lid, AC/battery profiles, sleep button, critical action | P1: full power page |
 | Accessibility settings | Missing | Motion on/off only | No large text, contrast, sticky keys, screen reader toggle | P1: accessibility page |
-| Session and autostart settings | Missing | Autostart subset runs at login | No GUI to enable/disable autostart entries | P1: autostart page |
+| Session and autostart settings | Partial | Autostart window lists entries, click toggles via user Hidden override | No add/edit entry, no delay | P2: entry editor |
 | Default applications | Partial | Settings Apps page writes mimeapps.list defaults for browser/mail/files/text/images/PDF/media from installed desktop entries | No terminal default, no per-type editor | P1: terminal + per-type |
 | About | Partial | About page exists | No version detail, hardware, graphics, license info | P2: richer About |
 

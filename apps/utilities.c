@@ -4,6 +4,7 @@
  *   aurora-utilities calc|notes [file]|tasks|image <file>
  */
 #define _GNU_SOURCE
+#include "autostart.h"
 #include "calc.h"
 #include "calendar.h"
 #include "design_tokens.h"
@@ -570,6 +571,54 @@ static int run_calendar(void)
     }
 }
 
+/* ---------------- autostart ---------------- */
+
+static int run_autostart(void)
+{
+    static autostart_entry entries[AUTOSTART_MAX];
+    size_t count = autostart_scan(entries, AUTOSTART_MAX);
+    open_window("Aurora Autostart", 520, 560);
+    for (;;) {
+        while (XPending(display)) {
+            XEvent e;
+            XNextEvent(display, &e);
+            if (e.type == ButtonPress) {
+                int y = aurora_logical_px(scale, e.xbutton.y);
+                int row = (y - 84) / 44;
+                if (row >= 0 && (size_t)row < count) {
+                    autostart_set_enabled(entries[row].id,
+                                          !entries[row].enabled);
+                    count = autostart_scan(entries, AUTOSTART_MAX);
+                }
+            }
+            if (e.type == KeyPress) {
+                KeySym key;
+                XLookupString(&e.xkey, NULL, 0, &key, NULL);
+                if (key == XK_Escape || key == XK_q)
+                    return 0;
+            }
+        }
+        fill(0, 0, win_w, win_h, AURORA_BG);
+        text(24, 44, "Autostart", AURORA_TEXT, 22);
+        text(24, 68, "Click an entry to enable or disable it",
+             AURORA_MUTED, 13);
+        if (!count)
+            text(24, 120, "No autostart entries found",
+                 AURORA_MUTED, 14);
+        for (size_t i = 0; i < count && i < 10; i++) {
+            int y = 84 + (int)i * 44;
+            fill(20, y, win_w - 40, 38, AURORA_SURFACE);
+            text(36, y + 25, entries[i].name, AURORA_TEXT, 15);
+            text(win_w - 110, y + 25,
+                 entries[i].enabled ? "On" : "Off",
+                 entries[i].enabled ? AURORA_PRIMARY : AURORA_MUTED,
+                 15);
+        }
+        XFlush(display);
+        usleep(200000);
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
@@ -584,6 +633,8 @@ int main(int argc, char **argv)
         return run_notes(argc > 2 ? argv[2] : NULL);
     if (!strcmp(argv[1], "tasks"))
         return run_tasks();
+    if (!strcmp(argv[1], "autostart"))
+        return run_autostart();
     if (!strcmp(argv[1], "calendar"))
         return run_calendar();
     if (!strcmp(argv[1], "image"))
