@@ -42,6 +42,7 @@ static row rows[] = {
     {"pointer-speed", "Pointer speed",
      {"normal", "slow", "fast"}, 3, 0, 3},
     {"key-repeat", "Key repeat", {"on", "off"}, 2, 0, 3},
+    {"idle-action", "Idle action", {"off", "suspend"}, 2, 0, 3},
 };
 static const char *pages[] = {"General", "Privacy", "Display",
                               "Input",   "Keys",    "Network",

@@ -123,8 +123,9 @@ under Openbox on a real session is still outstanding.
   handling, proven secure locker, hardened supervisor and IPC.
   Started 2026-12-04: logind Can*/PowerOff/Reboot/Suspend/
   Hibernate with interactive polkit, two-step IPC confirmation
-  (power + power-confirm within 10s). Battery/idle, locker and
-  supervisor/IPC hardening remain.
+  (power + power-confirm within 10s). Battery low warnings
+  (20/10/5%) and optional idle suspend added 2026-12-04.
+  Locker and supervisor/IPC hardening remain.
 
 ## 0.24 — Applications and productivity
 
