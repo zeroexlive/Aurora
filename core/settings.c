@@ -22,6 +22,7 @@ static bool valid(const char*k,const char*v){
  if(!strcmp(k,"panel-position"))return !strcmp(v,"top")||!strcmp(v,"bottom");
  if(!strcmp(k,"dock-size"))return !strcmp(v,"small")||!strcmp(v,"normal")||!strcmp(v,"large");
  if(!strcmp(k,"panel-clock"))return !strcmp(v,"24h")||!strcmp(v,"12h");
+ if(!strcmp(k,"wallpaper-slideshow"))return !strcmp(v,"off")||!strcmp(v,"5")||!strcmp(v,"15")||!strcmp(v,"30")||!strcmp(v,"60");
  if(!strcmp(k,"gtk-theme")||!strcmp(k,"icon-theme")||!strcmp(k,"cursor-theme")){
   size_t n=strlen(v);if(!n||n>96||!strcmp(v,".")||!strcmp(v,".."))return false;
   for(const char*p=v;*p;p++){bool ok=(*p>='A'&&*p<='Z')||(*p>='a'&&*p<='z')||(*p>='0'&&*p<='9')||*p==' '||*p=='.'||*p=='_'||*p=='-'||*p=='+';if(!ok)return false;}
@@ -50,7 +51,7 @@ static int directory(void){
  if(fd<0)return -1;
  if(fstat(fd,&st)||st.st_uid!=getuid()||(st.st_mode&077)){close(fd);return -1;}return fd;
 }
-static bool key_ok(const char*k){return !strcmp(k,"motion")||!strcmp(k,"theme")||!strcmp(k,"accent")||!strcmp(k,"profile")||!strcmp(k,"wallpaper")||!strcmp(k,"widgets")||!strcmp(k,"desktop-icons")||!strcmp(k,"dnd")||!strcmp(k,"toolkit-integration")||!strcmp(k,"gtk-theme")||!strcmp(k,"icon-theme")||!strcmp(k,"cursor-theme")||!strcmp(k,"font")||!strcmp(k,"screensaver")||!strcmp(k,"pointer-speed")||!strcmp(k,"key-repeat")||!strcmp(k,"idle-action")||!strcmp(k,"wallpaper-path")||!strcmp(k,"panel-position")||!strcmp(k,"dock-size")||!strcmp(k,"dock-autohide")||!strcmp(k,"panel-clock")||!strcmp(k,"taskbar");}
+static bool key_ok(const char*k){return !strcmp(k,"motion")||!strcmp(k,"theme")||!strcmp(k,"accent")||!strcmp(k,"profile")||!strcmp(k,"wallpaper")||!strcmp(k,"widgets")||!strcmp(k,"desktop-icons")||!strcmp(k,"dnd")||!strcmp(k,"toolkit-integration")||!strcmp(k,"gtk-theme")||!strcmp(k,"icon-theme")||!strcmp(k,"cursor-theme")||!strcmp(k,"font")||!strcmp(k,"screensaver")||!strcmp(k,"pointer-speed")||!strcmp(k,"key-repeat")||!strcmp(k,"idle-action")||!strcmp(k,"wallpaper-path")||!strcmp(k,"panel-position")||!strcmp(k,"dock-size")||!strcmp(k,"dock-autohide")||!strcmp(k,"panel-clock")||!strcmp(k,"taskbar")||!strcmp(k,"wallpaper-slideshow");}
 bool settings_read(const char*k,char*out,size_t cap){
  if(!key_ok(k)||cap<2)return false;
  int d=directory();if(d<0)return false;int f=openat(d,k,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);close(d);if(f<0)return false;

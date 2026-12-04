@@ -8,8 +8,8 @@ import sys
 
 VALUES = {'profile': ('lite', 'balanced', 'ultra'),
           'wallpaper': ('fill', 'fit', 'stretch', 'center'),
-          'widgets': ('on', 'off'), 'desktop-icons': ('on', 'off'), 'dnd': ('on', 'off'), 'theme': ('light', 'dark'), 'accent': ('auto',), 'motion': ('on', 'off'), 'panel-position': ('top', 'bottom'), 'dock-size': ('small', 'normal', 'large'), 'dock-autohide': ('on', 'off'), 'panel-clock': ('24h', '12h'), 'taskbar': ('on', 'off')}
-DEFAULTS = dict(profile='balanced', wallpaper='fill', widgets='on', **{'desktop-icons': 'on'}, dnd='off', theme='light', accent='auto', motion='on', **{'panel-position': 'top', 'dock-size': 'normal', 'dock-autohide': 'off', 'panel-clock': '24h', 'taskbar': 'on'})
+          'widgets': ('on', 'off'), 'desktop-icons': ('on', 'off'), 'dnd': ('on', 'off'), 'theme': ('light', 'dark'), 'accent': ('auto',), 'motion': ('on', 'off'), 'panel-position': ('top', 'bottom'), 'dock-size': ('small', 'normal', 'large'), 'dock-autohide': ('on', 'off'), 'panel-clock': ('24h', '12h'), 'taskbar': ('on', 'off'), 'wallpaper-slideshow': ('off', '5', '15', '30', '60')}
+DEFAULTS = dict(profile='balanced', wallpaper='fill', widgets='on', **{'desktop-icons': 'on'}, dnd='off', theme='light', accent='auto', motion='on', **{'panel-position': 'top', 'dock-size': 'normal', 'dock-autohide': 'off', 'panel-clock': '24h', 'taskbar': 'on', 'wallpaper-slideshow': 'off'})
 
 def valid(key, value):
     return value in VALUES[key] or (key == "accent" and len(value)==6 and all(c in "0123456789abcdefABCDEF" for c in value))
