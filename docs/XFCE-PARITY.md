@@ -33,8 +33,8 @@ parity, P2 = goodies/polish, P3 = niche or later.
 | Status | Rows |
 | --- | ---: |
 | Done | 4 |
-| Partial | 108 |
-| Missing | 70 |
+| Partial | 109 |
+| Missing | 69 |
 | External dependency | 4 |
 | Total | 186 |
 
@@ -112,7 +112,7 @@ spec, menu editor, recent/favorites.
 | --- | --- | --- | --- | --- |
 | App launcher grid and search | Partial | `platform/x11/launcher.c`, ranked search, real icons, pagination | 3-column cards vs mockup 5-column grid; no category pills; bitmap text in places | P0: launcher redesign |
 | Categories | Partial | Category recorded and searchable | No visible category filter UI | P0: category pills |
-| Appfinder and run command | Missing | Launcher launches desktop entries only | No run arbitrary command, no command history, no file search integration | P1: command mode in launcher |
+| Appfinder and run command | Partial | `aurora-appfinder`: ranked app search, `>` run-command with shell-free argv parsing and private history | No icons in list, no terminal-run option | P2: icons |
 | Hierarchical start menu | Missing | Launcher is the only menu | No classic menu tree, places, recent documents | P2: optional menu mode |
 | Favorites and recent apps | Partial | Persistent pins in dock | No recent apps, no favorite ordering UI | P2: recent/favorites in launcher |
 | Menu editor | Missing | None | Cannot edit categories, hide apps, create launchers graphically | P2: launcher editor |

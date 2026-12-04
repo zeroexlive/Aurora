@@ -26,6 +26,9 @@ the standard `mimeapps.list`). Settings → Panel controls panel position (top b
 bottom; right-clicking the panel also toggles it), dock
 size and autohide, 12h/24h panel clock, and taskbar buttons.
 
+`aurora-appfinder` searches installed applications; prefix
+with `>` to run a command directly (shell-free, with history).
+
 Files has a Trash place (R restores, Empty clears with
 confirmation) and an Archive button that compresses the
 selection to `.tar.gz` or extracts tar/zip archives after

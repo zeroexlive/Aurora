@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Aurora Appfinder
+Comment=Search applications and run commands
+Exec=aurora-appfinder
+Icon=system-search
+Categories=Utility;
