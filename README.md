@@ -20,7 +20,9 @@ This installs into `~/.local` and does not replace your existing
 desktop. Keep your current session as a fallback; Aurora is
 alpha and a real display-manager login is not yet verified.
 
-Settings → Panel controls panel position (top by default, or
+Settings → Apps chooses default browser, mail, file manager,
+text editor, image, PDF, and media applications (written to
+the standard `mimeapps.list`). Settings → Panel controls panel position (top by default, or
 bottom; right-clicking the panel also toggles it), dock
 size and autohide, 12h/24h panel clock, and taskbar buttons.
 

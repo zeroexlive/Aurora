@@ -33,8 +33,8 @@ parity, P2 = goodies/polish, P3 = niche or later.
 | Status | Rows |
 | --- | ---: |
 | Done | 4 |
-| Partial | 102 |
-| Missing | 76 |
+| Partial | 105 |
+| Missing | 73 |
 | External dependency | 4 |
 | Total | 186 |
 
@@ -162,7 +162,7 @@ backed by xfconf.
 | Power settings | Partial | Screen blank, idle suspend, battery warnings | No lid, AC/battery profiles, sleep button, critical action | P1: full power page |
 | Accessibility settings | Missing | Motion on/off only | No large text, contrast, sticky keys, screen reader toggle | P1: accessibility page |
 | Session and autostart settings | Missing | Autostart subset runs at login | No GUI to enable/disable autostart entries | P1: autostart page |
-| Default applications | Missing | None | No browser/mail/terminal/file manager defaults UI | P0: default apps page |
+| Default applications | Partial | Settings Apps page writes mimeapps.list defaults for browser/mail/files/text/images/PDF/media from installed desktop entries | No terminal default, no per-type editor | P1: terminal + per-type |
 | About | Partial | About page exists | No version detail, hardware, graphics, license info | P2: richer About |
 
 ## 7. Appearance: themes, icons, fonts, cursors, third-party install
@@ -336,8 +336,8 @@ editor, polkit agent from distro, keyring, portals, CUPS printing.
 
 | Feature | Status | Aurora evidence | Gap | Priority / next |
 | --- | --- | --- | --- | --- |
-| MIME associations | Missing | Files uses xdg-open | No MIME editor, no per-type default choice | P0: MIME/defaults UI |
-| Default browser/mail/terminal | Missing | None | No preferred applications settings | P0: default apps page |
+| MIME associations | Partial | `core/mimeapps.c` preserves unrelated mimeapps.list sections; category defaults in Settings | No full per-type MIME editor | P1: per-type editor |
+| Default browser/mail/terminal | Partial | Browser and mail defaults via mimeapps.list | No terminal default (no standard MIME type) | P2: helper config |
 | Autostart | Partial | `session/autostart.py` XDG subset with Hidden/OnlyShowIn/TryExec | No GUI, no delay, no full spec, errors silent | P1: autostart editor |
 | Polkit agent | Missing | logind interactive actions rely on external agent | Aurora ships no authentication agent; prompts may not appear | P0: bundle or depend on agent, verify |
 | Secrets and keyring | Missing | None | No Secret Service provider or unlock integration | P1: gnome-keyring/kwallet integration |

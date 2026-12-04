@@ -6,6 +6,7 @@
  * shell to reload. No system configuration is touched.
  */
 #include "settings.h"
+#include "mimeapps.h"
 #include "display.h"
 #include "ui_scale.h"
 #include "font.h"
@@ -62,15 +63,22 @@ static row rows[] = {
     {"dock-autohide", "Dock autohide", {"off", "on"}, 2, 0, 8},
     {"panel-clock", "Panel clock", {"24h", "12h"}, 2, 0, 8},
     {"taskbar", "Taskbar buttons", {"on", "off"}, 2, 0, 8},
+    {"mime:0", "Web browser", {"(none found)"}, 1, 0, 9},
+    {"mime:1", "Mail", {"(none found)"}, 1, 0, 9},
+    {"mime:2", "File manager", {"(none found)"}, 1, 0, 9},
+    {"mime:3", "Text editor", {"(none found)"}, 1, 0, 9},
+    {"mime:4", "Images", {"(none found)"}, 1, 0, 9},
+    {"mime:5", "PDF documents", {"(none found)"}, 1, 0, 9},
+    {"mime:6", "Audio / video", {"(none found)"}, 1, 0, 9},
 };
 static const char *pages[] = {"General", "Theme",   "Privacy",
                               "Display", "Input",   "Keys",
                               "Network", "Audio",   "Panel",
-                              "About"};
-#define PAGE_COUNT 10
+                              "Apps",    "About"};
+#define PAGE_COUNT 11
 static int current_page;
 #define ROW_COUNT (sizeof rows / sizeof *rows)
-#define WIDTH 640
+#define WIDTH 700
 #define ROW_HEIGHT 44
 #define HEADER 64
 #define FOOTER 56
@@ -510,9 +518,183 @@ static void import_path(const char *path)
     picker_open = false;
 }
 
+
+/* Default applications: categories map to MIME types written to
+ * mimeapps.list; choices are installed desktop entries whose
+ * MimeType covers the category. */
+static const char *const app_mimes[7][6] = {
+    {"x-scheme-handler/http", "x-scheme-handler/https", "text/html",
+     NULL},
+    {"x-scheme-handler/mailto", NULL},
+    {"inode/directory", NULL},
+    {"text/plain", NULL},
+    {"image/png", "image/jpeg", "image/gif", "image/webp",
+     "image/svg+xml", NULL},
+    {"application/pdf", NULL},
+    {"video/mp4", "video/webm", "audio/mpeg", "audio/ogg",
+     "audio/flac", NULL},
+};
+static char app_ids[7][16][128];
+static char app_labels[7][16][160];
+static int app_count[7];
+
+static void app_add(int category, const char *id, const char *name)
+{
+    if (app_count[category] >= 16 || !mimeapps_valid_id(id))
+        return;
+    for (int i = 0; i < app_count[category]; i++)
+        if (!strcmp(app_ids[category][i], id))
+            return;
+    int slot = app_count[category]++;
+    snprintf(app_ids[category][slot], 128, "%s", id);
+    snprintf(app_labels[category][slot], 160, "%.100s",
+             name && *name ? name : id);
+}
+
+static void scan_applications(const char *base)
+{
+    DIR *dir = opendir(base);
+    if (!dir)
+        return;
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != NULL) {
+        if (!has_suffix(entry->d_name, ".desktop"))
+            continue;
+        char path[1024];
+        snprintf(path, sizeof path, "%s/%s", base, entry->d_name);
+        FILE *f = fopen(path, "r");
+        if (!f)
+            continue;
+        char name[128] = "", mimes[1024] = "";
+        bool hidden = false, in_entry = false;
+        char line[1200];
+        while (fgets(line, sizeof line, f)) {
+            if (line[0] == '[') {
+                in_entry = !strncmp(line, "[Desktop Entry]", 15);
+                continue;
+            }
+            if (!in_entry)
+                continue;
+            if (!strncmp(line, "Name=", 5) && !name[0])
+                snprintf(name, sizeof name, "%.127s", line + 5);
+            else if (!strncmp(line, "MimeType=", 9))
+                snprintf(mimes, sizeof mimes, "%.1023s", line + 9);
+            else if (!strncmp(line, "Hidden=true", 11) ||
+                     !strncmp(line, "NoDisplay=true", 14))
+                hidden = true;
+        }
+        fclose(f);
+        name[strcspn(name, "\r\n")] = '\0';
+        if (hidden || !mimes[0])
+            continue;
+        for (int category = 0; category < 7; category++)
+            for (int m = 0; app_mimes[category][m]; m++) {
+                char needle[160];
+                snprintf(needle, sizeof needle, "%s;",
+                         app_mimes[category][m]);
+                if (strstr(mimes, needle) ||
+                    strstr(mimes, app_mimes[category][m]))
+                    app_add(category, entry->d_name, name);
+            }
+    }
+    closedir(dir);
+}
+
+static void init_apps_rows(void)
+{
+    const char *home = getenv("HOME");
+    const char *data = getenv("XDG_DATA_HOME");
+    char base[1024];
+    if (data && data[0] == '/') {
+        snprintf(base, sizeof base, "%s/applications", data);
+        scan_applications(base);
+    } else if (home && home[0] == '/') {
+        snprintf(base, sizeof base, "%s/.local/share/applications",
+                 home);
+        scan_applications(base);
+    }
+    const char *dirs = getenv("XDG_DATA_DIRS");
+    if (dirs && *dirs) {
+        char copy[1024];
+        snprintf(copy, sizeof copy, "%s", dirs);
+        char *save = NULL;
+        for (char *part = strtok_r(copy, ":", &save); part;
+             part = strtok_r(NULL, ":", &save)) {
+            snprintf(base, sizeof base, "%s/applications", part);
+            scan_applications(base);
+        }
+    } else {
+        scan_applications("/usr/local/share/applications");
+        scan_applications("/usr/share/applications");
+    }
+    for (int category = 0; category < 7; category++) {
+        /* Deterministic order regardless of directory scan. */
+        for (int i = 0; i < app_count[category]; i++)
+            for (int j = i + 1; j < app_count[category]; j++)
+                if (strcmp(app_ids[category][i],
+                           app_ids[category][j]) > 0) {
+                    char id[128], label[160];
+                    snprintf(id, sizeof id, "%s",
+                             app_ids[category][i]);
+                    snprintf(label, sizeof label, "%s",
+                             app_labels[category][i]);
+                    snprintf(app_ids[category][i], 128, "%s",
+                             app_ids[category][j]);
+                    snprintf(app_labels[category][i], 160, "%s",
+                             app_labels[category][j]);
+                    snprintf(app_ids[category][j], 128, "%s", id);
+                    snprintf(app_labels[category][j], 160, "%s",
+                             label);
+                }
+        char current[128] = "";
+        mimeapps_default(app_mimes[category][0], current,
+                         sizeof current);
+        /* Current default first so Apply never clobbers it. */
+        if (current[0]) {
+            int found = -1;
+            for (int i = 0; i < app_count[category]; i++)
+                if (!strcmp(app_ids[category][i], current))
+                    found = i;
+            if (found < 0)
+                app_add(category, current, current);
+            found = -1;
+            for (int i = 0; i < app_count[category]; i++)
+                if (!strcmp(app_ids[category][i], current))
+                    found = i;
+            if (found > 0) {
+                char id[128], label[160];
+                snprintf(id, sizeof id, "%s",
+                         app_ids[category][found]);
+                snprintf(label, sizeof label, "%s",
+                         app_labels[category][found]);
+                memmove(&app_ids[category][1],
+                        &app_ids[category][0],
+                        (size_t)found * sizeof app_ids[category][0]);
+                memmove(&app_labels[category][1],
+                        &app_labels[category][0],
+                        (size_t)found *
+                            sizeof app_labels[category][0]);
+                snprintf(app_ids[category][0], 128, "%s", id);
+                snprintf(app_labels[category][0], 160, "%s", label);
+            }
+        }
+        char key[16];
+        snprintf(key, sizeof key, "mime:%d", category);
+        for (size_t i = 0; i < ROW_COUNT; i++) {
+            if (strcmp(rows[i].key, key) || !app_count[category])
+                continue;
+            rows[i].count = app_count[category];
+            rows[i].selected = 0;
+            for (int j = 0; j < app_count[category]; j++)
+                rows[i].values[j] = app_labels[category][j];
+        }
+    }
+}
+
 static void load_rows(void)
 {
     init_appearance_rows();
+    init_apps_rows();
     for (size_t i = 0; i < ROW_COUNT; i++) {
         char value[SETTINGS_VALUE_MAX];
         if (settings_read(rows[i].key, value, sizeof value))
@@ -556,6 +738,8 @@ static bool apply_rows(void)
     const char *values[ROW_COUNT];
     size_t count = 0;
     for (size_t i = 0; i < ROW_COUNT; i++) {
+        if (!strncmp(rows[i].key, "mime:", 5))
+            continue;
         if (!rows[i].values[rows[i].selected][0])
             continue;
         keys[count] = rows[i].key;
@@ -564,6 +748,23 @@ static bool apply_rows(void)
     }
     if (!settings_apply(keys, values, count))
         return false;
+    for (size_t i = 0; i < ROW_COUNT; i++) {
+        if (strncmp(rows[i].key, "mime:", 5))
+            continue;
+        int category = rows[i].key[5] - '0';
+        if (category < 0 || category >= 7 ||
+            !app_count[category])
+            continue;
+        const char *mimes[6];
+        size_t mime_count = 0;
+        while (app_mimes[category][mime_count]) {
+            mimes[mime_count] = app_mimes[category][mime_count];
+            mime_count++;
+        }
+        if (!mimeapps_set(mimes, mime_count,
+                          app_ids[category][rows[i].selected]))
+            return false;
+    }
     notify_shell();
     return true;
 }
@@ -679,7 +880,8 @@ int main(void)
                     current_page = page;
             } else if (y >= HEADER &&
                        y < HEADER + 7 * ROW_HEIGHT &&
-                       (current_page < 5 || current_page == 8)) {
+                       (current_page < 5 || current_page == 8 ||
+                        current_page == 9)) {
                 int slot = (y - HEADER) / ROW_HEIGHT;
                 int seen = 0;
                 for (size_t i = 0; i < ROW_COUNT; i++) {
@@ -812,7 +1014,7 @@ int main(void)
                 XDrawString(display, window, gc, sc(20), sc(HEADER + 30 + 6 * 28),
                             "Volume is in the control center", 31);
             }
-            if (current_page == 9) {
+            if (current_page == 10) {
                 XSetForeground(display, gc, text_color());
                 XDrawString(display, window, gc, sc(20), sc(HEADER + 30),
                             "Aurora Native 0.22 (alpha)", 26);
