@@ -40,6 +40,22 @@ int main(void)
     const char *one[] = {"on"};
     assert(!settings_apply(bad_keys, one, 1));
 
+    /* Appearance values: theme names with spaces/plus and a
+     * wallpaper path longer than the old 31-byte cap. */
+    char long_value[SETTINGS_VALUE_MAX];
+    assert(settings_write("icon-theme", "Papirus Dark+"));
+    assert(settings_read("icon-theme", long_value, sizeof long_value));
+    assert(!strcmp(long_value, "Papirus Dark+"));
+    assert(settings_write("wallpaper-path",
+                          "/home/user/Pictures/my wall paper.png"));
+    assert(settings_read("wallpaper-path", long_value,
+                         sizeof long_value));
+    assert(!strcmp(long_value,
+                   "/home/user/Pictures/my wall paper.png"));
+    assert(!settings_write("wallpaper-path", "relative.png"));
+    assert(!settings_write("wallpaper-path", "/tmp/wall.webp"));
+    assert(!settings_write("icon-theme", "../escape"));
+
     puts("settings transaction tests passed");
     return 0;
 }

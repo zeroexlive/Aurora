@@ -7,7 +7,7 @@
 #include <string.h>
 
 typedef struct {
-    unsigned char data[2048];
+    unsigned char data[4096];
     size_t length;
 } buffer;
 
@@ -77,7 +77,7 @@ bool xsettings_start(xsettings_manager *manager, Display *display,
         strcmp(enabled, "on"))
         return false;
 
-    char gtk_theme[32], icon_theme[32], cursor_theme[32], font[32];
+    char gtk_theme[128], icon_theme[128], cursor_theme[128], font[160];
     setting_or_default("gtk-theme", "Adwaita", gtk_theme,
                        sizeof gtk_theme);
     setting_or_default("icon-theme", "hicolor", icon_theme,

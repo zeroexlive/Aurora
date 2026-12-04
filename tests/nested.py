@@ -85,7 +85,7 @@ with tempfile.TemporaryDirectory() as d:
         assert '_NET_WM_STRUT_PARTIAL=0,0,36,0' in panel, panel
         dock = help_out('props', 'Aurora Dock')
         assert '_NET_WM_WINDOW_TYPE_DOCK' in dock, dock
-        assert '_NET_WM_STRUT_PARTIAL=0,0,0,90' in dock, dock
+        assert '_NET_WM_STRUT_PARTIAL=0,0,0,96' in dock, dock
         desktop = help_out('props', 'Aurora Desktop')
         assert '_NET_WM_WINDOW_TYPE_DESKTOP' in desktop, desktop
         workarea = help_out('rootprop', '_NET_WORKAREA')
@@ -123,13 +123,13 @@ with tempfile.TemporaryDirectory() as d:
         shot('client')
 
         # Workspace switch via panel pills hides/shows the client.
-        help_out('click', 'Aurora Panel', str(1280 // 2 - 80 + 32 + 14),
+        help_out('click', 'Aurora Panel', '295',
                  '18')
         wait_status('workspace=1')
         time.sleep(0.3)
         props = help_out('props', 'Test App')
         assert 'map=unmapped' in props, props
-        help_out('click', 'Aurora Panel', str(1280 // 2 - 80 + 14), '18')
+        help_out('click', 'Aurora Panel', '265', '18')
         wait_status('workspace=0')
         time.sleep(0.3)
         props = help_out('props', 'Test App')

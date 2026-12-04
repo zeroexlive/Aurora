@@ -8,6 +8,7 @@
 #define AURORA_BORDER (aurora_colors.border)
 #define AURORA_SHADOW (aurora_colors.shadow)
 #define AURORA_PRIMARY (aurora_colors.primary)
+#define AURORA_ON_PRIMARY (aurora_colors.on_primary)
 #define AURORA_TONAL (aurora_colors.tonal)
 #define AURORA_INK (aurora_colors.ink)
 #define AURORA_TEXT (aurora_colors.text)

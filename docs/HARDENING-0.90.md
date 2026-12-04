@@ -49,8 +49,14 @@ test is never counted as passed.
 - Accessibility: contrast now AA-tested (docs/ACCESSIBILITY.md);
   still no screen-reader/AT-SPI support, high-contrast theme,
   or keyboard-only panel/dock/tray path.
-- Long-running session: longest soak is 70 seconds; no
-  hour-scale or multi-day session test.
+- Long-running session: 10-minute mixed-operation soak
+  (`tests/soak.py`, 593 IPC operations, Xvfb + test WM,
+  2026-12-04) showed PSS falling from 7,306 KiB to 3,643 KiB
+  with a flat ~3,969 KiB plateau for the final minutes
+  (`docs/benchmark-0.90-soak-xlib.json`); no growth trend in
+  that window. Hour-scale/multi-day and real-session soaks
+  remain. Note: the soak ran without a wallpaper (isolated
+  HOME), so wallpaper-surface memory is not covered.
 - Real hardware: ARM verified only under qemu-user with
   musl/Alpine sysroots; no real ARM hardware, glibc build, or
   physical multi-monitor/GPU run.

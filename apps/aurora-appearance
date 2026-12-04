@@ -1,0 +1,877 @@
+#!/usr/bin/env python3
+"""aurora-appearance: install/select third-party icons, themes, fonts,
+cursors and wallpapers for Aurora, user-locally (XDG), without root.
+
+Stdlib only. Archives and copied directories are treated as untrusted:
+absolute/traversal paths, symlinks, hardlinks and special files are
+rejected, entry/size caps are enforced, and installs are staged in a
+temporary directory under the destination parent before an atomic
+rename into place. No shell is ever used.
+"""
+
+import argparse
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tarfile
+import tempfile
+import zipfile
+from pathlib import Path, PurePosixPath
+
+MAX_ENTRIES = 10000
+MAX_TOTAL_BYTES = 512 * 1024 * 1024
+MAX_FILE_BYTES = 128 * 1024 * 1024
+MAX_NAME_CHARS = 96
+
+TYPES = ("icons", "gtk", "cursor", "fonts", "wallpapers")
+TYPE_ALIASES = {
+    "icon": "icons", "icons": "icons",
+    "gtk": "gtk", "theme": "gtk", "themes": "gtk",
+    "cursor": "cursor", "cursors": "cursor",
+    "font": "fonts", "fonts": "fonts",
+    "wallpaper": "wallpapers", "wallpapers": "wallpapers",
+    "background": "wallpapers", "backgrounds": "wallpapers",
+}
+# Aurora's wallpaper decoder supports PNG/JPEG only; do not offer webp.
+WALLPAPER_EXTS = {".png", ".jpg", ".jpeg"}
+FONT_EXTS = {".ttf", ".otf", ".ttc"}
+ARCHIVE_SUFFIXES = (".tar.gz", ".tgz", ".tar.xz", ".tar", ".zip")
+
+SETTING_KEYS = {
+    "icons": "icon-theme",
+    "gtk": "gtk-theme",
+    "cursor": "cursor-theme",
+    "fonts": "font",
+    "wallpapers": "wallpaper-path",
+}
+
+NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 .+_-]*$")
+
+
+class AppearanceError(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- paths
+
+def _xdg_dir(env_name, fallback_parts):
+    value = os.environ.get(env_name, "")
+    if value and os.path.isabs(value):
+        return Path(value)
+    home = os.environ.get("HOME", "")
+    if not home or not os.path.isabs(home):
+        raise AppearanceError("HOME is not set to an absolute path")
+    return Path(home).joinpath(*fallback_parts)
+
+
+def data_home():
+    return _xdg_dir("XDG_DATA_HOME", (".local", "share"))
+
+
+def config_home():
+    return _xdg_dir("XDG_CONFIG_HOME", (".config",))
+
+
+def system_data_dir():
+    # Overridable for tests / non-standard prefixes; default is the
+    # usual system location.
+    value = os.environ.get("AURORA_SYSTEM_DATA_DIR", "")
+    if value and os.path.isabs(value):
+        return Path(value)
+    return Path("/usr/share")
+
+
+def user_dir(kind):
+    base = data_home()
+    if kind == "icons":
+        return base / "icons"
+    if kind in ("gtk", "cursor"):
+        return base / "themes"
+    if kind == "fonts":
+        return base / "fonts"
+    return base / "backgrounds" / "aurora"  # wallpapers
+
+
+def system_dir(kind):
+    base = system_data_dir()
+    if kind == "icons":
+        return base / "icons"
+    if kind in ("gtk", "cursor"):
+        return base / "themes"
+    if kind == "fonts":
+        return base / "fonts"
+    return base / "backgrounds"
+
+
+def settings_dir():
+    return config_home() / "aurora-native"
+
+
+def normalize_type(value):
+    kind = TYPE_ALIASES.get(value.lower())
+    if kind is None:
+        raise AppearanceError(
+            "unknown type %r (expected one of: %s)"
+            % (value, ", ".join(TYPES)))
+    return kind
+
+
+def validate_name(name, what="name"):
+    if (not name or len(name) > MAX_NAME_CHARS or name != name.strip()
+            or name.endswith(".") or ".." in name
+            or not NAME_RE.match(name)):
+        raise AppearanceError(
+            "invalid %s %r: use 1-%d chars of letters, digits, space, "
+            "'.', '_', '+' or '-', starting with a letter or digit"
+            % (what, name, MAX_NAME_CHARS))
+    return name
+
+
+# ------------------------------------------------------------- settings
+
+def read_setting(key):
+    try:
+        text = (settings_dir() / key).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    value = text.strip()
+    if not value or any(ord(c) < 0x20 for c in value):
+        return None
+    return value
+
+
+def write_setting(key, value):
+    if any(ord(c) < 0x20 for c in value):
+        raise AppearanceError("invalid setting value")
+    directory = settings_dir()
+    if directory.is_symlink():
+        raise AppearanceError("%s is a symlink; refusing" % directory)
+    directory.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    directory.mkdir(exist_ok=True, mode=0o700)
+    os.chmod(directory, 0o700)
+    fd, tmp = tempfile.mkstemp(prefix=".tmp-", dir=str(directory))
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(value + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, directory / key)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def selected_value(kind):
+    return read_setting(SETTING_KEYS[kind])
+
+
+# ------------------------------------------------------------ discovery
+
+def _is_dir(path):
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
+
+
+def theme_kind_of(directory):
+    """Which of icons/gtk/cursor a theme directory provides (a set)."""
+    kinds = set()
+    if not _is_dir(directory):
+        return kinds
+    try:
+        names = {entry.name for entry in directory.iterdir()}
+    except OSError:
+        return kinds
+    if any(n in names for n in ("gtk-2.0", "gtk-3.0", "gtk-4.0")):
+        kinds.add("gtk")
+    if "cursors" in names or "cursor.theme" in names:
+        kinds.add("cursor")
+    if "index.theme" in names:
+        # Icon themes carry sized/category subdirectories; a bare
+        # index.theme next to cursors/ is a cursor theme.
+        subdirs = [n for n in names
+                   if n != "cursors" and _is_dir(directory / n)]
+        if subdirs or "cursor" not in kinds:
+            kinds.add("icons")
+    return kinds
+
+
+def list_theme_entries(kind):
+    entries = []
+    for scope, base in (("user", user_dir(kind)),
+                        ("system", system_dir(kind))):
+        if not _is_dir(base):
+            continue
+        try:
+            children = list(base.iterdir())
+        except OSError:
+            continue
+        for child in children:
+            if _is_dir(child) and kind in theme_kind_of(child):
+                entries.append((child.name, scope, child))
+    return entries
+
+
+def list_file_entries(kind):
+    """Fonts/wallpapers: files, scanned recursively with a bound."""
+    exts = FONT_EXTS if kind == "fonts" else WALLPAPER_EXTS
+    entries = []
+    for scope, base in (("user", user_dir(kind)),
+                        ("system", system_dir(kind))):
+        if not _is_dir(base):
+            continue
+        seen = 0
+        for root, dirs, files in os.walk(base):
+            dirs.sort()
+            for filename in sorted(files):
+                seen += 1
+                if seen > MAX_ENTRIES:
+                    break
+                if Path(filename).suffix.lower() in exts:
+                    path = Path(root) / filename
+                    try:
+                        rel = path.relative_to(base).as_posix()
+                    except ValueError:
+                        rel = filename
+                    entries.append((rel, scope, path))
+            if seen > MAX_ENTRIES:
+                break
+    return entries
+
+
+def list_entries(kind):
+    if kind in ("fonts", "wallpapers"):
+        entries = list_file_entries(kind)
+    else:
+        entries = list_theme_entries(kind)
+    entries.sort(key=lambda e: (e[0].lower(), e[0],
+                                0 if e[1] == "user" else 1))
+    return entries
+
+
+def _normalized(text):
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def is_selected(kind, name, path):
+    value = selected_value(kind)
+    if value is None:
+        return False
+    if kind == "wallpapers":
+        try:
+            return Path(value).resolve() == Path(path).resolve()
+        except OSError:
+            return value == str(path)
+    if kind == "fonts":
+        return _normalized(value) in (
+            _normalized(Path(name).stem), _normalized(Path(name).name))
+    return value == name
+
+
+def cmd_list(args):
+    kinds = list(TYPES) if args.kind == "all" else [normalize_type(args.kind)]
+    for kind in kinds:
+        print("%s:" % kind)
+        for name, scope, path in list_entries(kind):
+            mark = "*" if is_selected(kind, name, path) else " "
+            print("  %s %s (%s)" % (mark, name, scope))
+    return 0
+
+
+def cmd_current(args):
+    for kind in TYPES:
+        value = selected_value(kind)
+        print("%s: %s" % (kind, value if value else "(not set)"))
+    return 0
+
+
+# ------------------------------------------------------- safe tree copy
+
+def scan_tree(root):
+    """Validate a directory tree for copying; return (dirs, files).
+
+    Rejects symlinks and special files, enforces entry/size caps.
+    Paths returned are relative to root.
+    """
+    dirs, files = [], []
+    total = 0
+    count = 0
+    for current, dirnames, filenames in os.walk(root):
+        dirnames.sort()
+        for name in list(dirnames):
+            count += 1
+            path = Path(current) / name
+            mode = os.lstat(path).st_mode
+            if stat.S_ISLNK(mode) or not stat.S_ISDIR(mode):
+                raise AppearanceError(
+                    "refusing symlink or special file in source: %s"
+                    % path.relative_to(root))
+            dirs.append(path.relative_to(root))
+        for name in sorted(filenames):
+            count += 1
+            path = Path(current) / name
+            info = os.lstat(path)
+            if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+                raise AppearanceError(
+                    "refusing symlink or special file in source: %s"
+                    % path.relative_to(root))
+            if info.st_size > MAX_FILE_BYTES:
+                raise AppearanceError("file too large: %s" % name)
+            total += info.st_size
+            files.append(path.relative_to(root))
+        if count > MAX_ENTRIES:
+            raise AppearanceError("too many entries (limit %d)" % MAX_ENTRIES)
+        if total > MAX_TOTAL_BYTES:
+            raise AppearanceError("source too large (limit %d MiB)"
+                                  % (MAX_TOTAL_BYTES // (1024 * 1024)))
+    return dirs, files
+
+
+def copy_tree(root, dest):
+    dirs, files = scan_tree(root)
+    dest.mkdir(parents=True, exist_ok=False)
+    os.chmod(dest, 0o755)
+    for rel in dirs:
+        (dest / rel).mkdir(exist_ok=True)
+        os.chmod(dest / rel, 0o755)
+    for rel in files:
+        copy_file(root / rel, dest / rel)
+
+
+def copy_file(source, dest):
+    size = os.lstat(source).st_size
+    if size > MAX_FILE_BYTES:
+        raise AppearanceError("file too large: %s" % source.name)
+    written = 0
+    with open(source, "rb") as src, open(dest, "wb") as dst:
+        while True:
+            chunk = src.read(1024 * 256)
+            if not chunk:
+                break
+            written += len(chunk)
+            if written > MAX_FILE_BYTES:
+                raise AppearanceError("file too large: %s" % source.name)
+            dst.write(chunk)
+    os.chmod(dest, 0o644)
+
+
+def ensure_dest_parent(dest):
+    parent = dest.parent
+    if parent.is_symlink():
+        raise AppearanceError("%s is a symlink; refusing" % parent)
+    parent.mkdir(parents=True, exist_ok=True)
+    if parent.is_symlink() or not parent.is_dir():
+        raise AppearanceError("%s is not a usable directory" % parent)
+    return parent
+
+
+def finalize(staged, dest, replace):
+    """Atomically rename staged -> dest, honoring --replace."""
+    if os.path.lexists(dest):
+        if not replace:
+            raise AppearanceError(
+                "%s already exists (use --replace to overwrite)" % dest)
+        backup = Path(tempfile.mkdtemp(prefix=".aurora-backup-",
+                                       dir=str(dest.parent))) / "old"
+        os.rename(dest, backup)
+        try:
+            os.rename(staged, dest)
+        except BaseException:
+            os.rename(backup, dest)
+            raise
+        if backup.is_dir() and not backup.is_symlink():
+            shutil.rmtree(backup, ignore_errors=True)
+        else:
+            try:
+                backup.unlink()
+            except OSError:
+                pass
+        try:
+            backup.parent.rmdir()
+        except OSError:
+            pass
+    else:
+        os.rename(staged, dest)
+
+
+def install_tree(root, dest, replace):
+    parent = ensure_dest_parent(dest)
+    if os.path.lexists(dest) and not replace:
+        raise AppearanceError(
+            "%s already exists (use --replace to overwrite)" % dest)
+    staging = Path(tempfile.mkdtemp(prefix=".aurora-stage-",
+                                    dir=str(parent)))
+    staged = staging / "payload"
+    try:
+        copy_tree(root, staged)
+        finalize(staged, dest, replace)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def install_single_file(source, dest, replace):
+    parent = ensure_dest_parent(dest)
+    if os.path.lexists(dest) and not replace:
+        raise AppearanceError(
+            "%s already exists (use --replace to overwrite)" % dest)
+    fd, tmp = tempfile.mkstemp(prefix=".aurora-stage-", dir=str(parent))
+    os.close(fd)
+    try:
+        copy_file(source, Path(tmp))
+        finalize(Path(tmp), dest, replace)
+    finally:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+
+
+# ------------------------------------------------------------- archives
+
+def validate_member_path(name):
+    if not name or "\x00" in name or any(ord(c) < 0x20 for c in name):
+        raise AppearanceError("unsafe archive entry name: %r" % name)
+    if name.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", name):
+        raise AppearanceError("absolute path in archive: %r" % name)
+    parts = [p for p in PurePosixPath(name).parts if p not in ("", ".")]
+    if not parts or any(p == ".." for p in parts):
+        raise AppearanceError("path traversal in archive: %r" % name)
+    return parts
+
+
+def _extract_member(stream, dest, declared_size):
+    if declared_size > MAX_FILE_BYTES:
+        raise AppearanceError("archive entry too large: %s" % dest.name)
+    written = 0
+    with open(dest, "wb") as out:
+        while True:
+            chunk = stream.read(1024 * 256)
+            if not chunk:
+                break
+            written += len(chunk)
+            if written > MAX_FILE_BYTES:
+                raise AppearanceError(
+                    "archive entry too large: %s" % dest.name)
+            out.write(chunk)
+    os.chmod(dest, 0o644)
+    return written
+
+
+def extract_tar(archive, dest_root):
+    total = 0
+    seen = set()
+    with tarfile.open(archive, "r:*") as tar:
+        members = tar.getmembers()
+        if len(members) > MAX_ENTRIES:
+            raise AppearanceError("too many entries in archive")
+        for member in members:
+            parts = validate_member_path(member.name)
+            rel = "/".join(parts)
+            if rel in seen:
+                raise AppearanceError("duplicate archive entry: %s" % rel)
+            seen.add(rel)
+            target = dest_root.joinpath(*parts)
+            if member.isdir():
+                target.mkdir(parents=True, exist_ok=True)
+                os.chmod(target, 0o755)
+            elif member.isreg():
+                if member.size > MAX_FILE_BYTES:
+                    raise AppearanceError(
+                        "archive entry too large: %s" % rel)
+                total += member.size
+                if total > MAX_TOTAL_BYTES:
+                    raise AppearanceError("archive too large when extracted")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                stream = tar.extractfile(member)
+                if stream is None:
+                    raise AppearanceError("cannot read archive entry: %s" % rel)
+                with stream:
+                    _extract_member(stream, target, member.size)
+            else:
+                # Symlinks, hardlinks, devices, fifos, etc.
+                raise AppearanceError(
+                    "refusing non-regular archive entry: %s" % rel)
+
+
+def extract_zip(archive, dest_root):
+    total = 0
+    seen = set()
+    with zipfile.ZipFile(archive) as bundle:
+        infos = bundle.infolist()
+        if len(infos) > MAX_ENTRIES:
+            raise AppearanceError("too many entries in archive")
+        for info in infos:
+            parts = validate_member_path(info.filename)
+            rel = "/".join(parts)
+            if rel in seen:
+                raise AppearanceError("duplicate archive entry: %s" % rel)
+            seen.add(rel)
+            if info.flag_bits & 0x1:
+                raise AppearanceError("encrypted archive entry: %s" % rel)
+            unix_mode = (info.external_attr >> 16) & 0xFFFF
+            file_type = stat.S_IFMT(unix_mode) if unix_mode else 0
+            target = dest_root.joinpath(*parts)
+            if info.is_dir():
+                if file_type not in (0, stat.S_IFDIR):
+                    raise AppearanceError(
+                        "refusing non-regular archive entry: %s" % rel)
+                target.mkdir(parents=True, exist_ok=True)
+                os.chmod(target, 0o755)
+            else:
+                if file_type not in (0, stat.S_IFREG):
+                    raise AppearanceError(
+                        "refusing symlink or special archive entry: %s" % rel)
+                if info.file_size > MAX_FILE_BYTES:
+                    raise AppearanceError(
+                        "archive entry too large: %s" % rel)
+                total += info.file_size
+                if total > MAX_TOTAL_BYTES:
+                    raise AppearanceError("archive too large when extracted")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with bundle.open(info, "r") as stream:
+                    _extract_member(stream, target, info.file_size)
+
+
+def archive_stem(filename):
+    lower = filename.lower()
+    for suffix in ARCHIVE_SUFFIXES:
+        if lower.endswith(suffix):
+            return filename[: -len(suffix)]
+    return Path(filename).stem
+
+
+def is_archive(path):
+    return path.name.lower().endswith(ARCHIVE_SUFFIXES)
+
+
+# -------------------------------------------------------------- install
+
+def detect_kind(root):
+    """Auto-detect what a directory tree is, or None."""
+    kinds = theme_kind_of(root)
+    if "gtk" in kinds:
+        return "gtk"
+    if "cursor" in kinds and "icons" not in kinds:
+        return "cursor"
+    if "icons" in kinds:
+        return "icons"
+    if "cursor" in kinds:
+        return "cursor"
+    _, files = scan_tree(root)
+    suffixes = {Path(f).suffix.lower() for f in files}
+    if suffixes & FONT_EXTS:
+        return "fonts"
+    if suffixes & WALLPAPER_EXTS:
+        return "wallpapers"
+    return None
+
+
+def unwrap(root, fallback_name):
+    """Support archives/dirs wrapping one top-level theme directory."""
+    if detect_kind(root) is not None:
+        return root, fallback_name
+    try:
+        children = [c for c in root.iterdir()
+                    if not c.name.startswith(".")]
+    except OSError:
+        children = []
+    dirs = [c for c in children if _is_dir(c) and not c.is_symlink()]
+    files = [c for c in children if c not in dirs]
+    if len(dirs) == 1 and not files and detect_kind(dirs[0]) is not None:
+        return dirs[0], dirs[0].name
+    return root, fallback_name
+
+
+def refresh_font_cache():
+    fc_cache = shutil.which("fc-cache")
+    if not fc_cache:
+        return
+    try:
+        result = subprocess.run(
+            [fc_cache, "-f", str(user_dir("fonts"))],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            timeout=30, check=False)
+        if result.returncode != 0:
+            print("warning: fc-cache failed", file=sys.stderr)
+    except (OSError, subprocess.TimeoutExpired):
+        print("warning: fc-cache failed", file=sys.stderr)
+
+
+def install_file_set(root, kind, replace):
+    """Install every font/wallpaper file in a tree by basename."""
+    exts = FONT_EXTS if kind == "fonts" else WALLPAPER_EXTS
+    _, files = scan_tree(root)
+    chosen = [f for f in files if Path(f).suffix.lower() in exts]
+    if not chosen:
+        raise AppearanceError("no %s files found" % kind)
+    dest_dir = user_dir(kind)
+    plan = []
+    seen = set()
+    for rel in chosen:
+        filename = validate_name(Path(rel).name, "file name")
+        if filename in seen:
+            raise AppearanceError(
+                "duplicate file name in source: %s" % filename)
+        seen.add(filename)
+        plan.append((root / rel, dest_dir / filename))
+    if not replace:
+        for _, dest in plan:
+            if os.path.lexists(dest):
+                raise AppearanceError(
+                    "%s already exists (use --replace to overwrite)" % dest)
+    for source, dest in plan:
+        install_single_file(source, dest, replace)
+        print("installed %s: %s" % (kind, dest.name))
+    if kind == "fonts":
+        refresh_font_cache()
+
+
+def install_from_tree(root, fallback_name, type_arg, replace):
+    effective, name = unwrap(root, fallback_name)
+    detected = detect_kind(effective)
+    if type_arg != "auto":
+        kind = normalize_type(type_arg)
+        if kind in ("icons", "gtk", "cursor"):
+            if kind not in theme_kind_of(effective):
+                raise AppearanceError(
+                    "source does not look like a %s theme" % kind)
+        elif detected != kind:
+            raise AppearanceError(
+                "source does not look like %s content" % kind)
+    else:
+        kind = detected
+        if kind is None:
+            raise AppearanceError(
+                "could not detect content type; pass --type explicitly")
+    if kind in ("fonts", "wallpapers"):
+        install_file_set(effective, kind, replace)
+        return
+    validate_name(name, "theme name")
+    dest = user_dir(kind) / name
+    install_tree(effective, dest, replace)
+    print("installed %s: %s" % (kind, name))
+
+
+def cmd_install(args):
+    source = Path(args.path)
+    if source.is_symlink():
+        raise AppearanceError("refusing to install from a symlink: %s" % source)
+    if not source.exists():
+        raise AppearanceError("no such file or directory: %s" % source)
+    if source.is_dir():
+        install_from_tree(source, source.resolve().name,
+                          args.type, args.replace)
+        return 0
+    if not source.is_file():
+        raise AppearanceError("not a regular file: %s" % source)
+    suffix = source.suffix.lower()
+    if is_archive(source):
+        base = data_home()
+        base.mkdir(parents=True, exist_ok=True)
+        staging = Path(tempfile.mkdtemp(prefix=".aurora-extract-",
+                                        dir=str(base)))
+        try:
+            if source.name.lower().endswith(".zip"):
+                extract_zip(source, staging)
+            else:
+                extract_tar(source, staging)
+            install_from_tree(staging, archive_stem(source.name),
+                              args.type, args.replace)
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+        return 0
+    if suffix in FONT_EXTS:
+        kind = "fonts"
+    elif suffix in WALLPAPER_EXTS:
+        kind = "wallpapers"
+    else:
+        raise AppearanceError(
+            "unsupported file type %r (fonts: %s; wallpapers: %s; "
+            "archives: %s)"
+            % (suffix or source.name,
+               ", ".join(sorted(FONT_EXTS)),
+               ", ".join(sorted(WALLPAPER_EXTS)),
+               ", ".join(ARCHIVE_SUFFIXES)))
+    if args.type != "auto" and normalize_type(args.type) != kind:
+        raise AppearanceError(
+            "%s is %s content, not %s" % (source.name, kind, args.type))
+    filename = validate_name(source.name, "file name")
+    dest = user_dir(kind) / filename
+    install_single_file(source, dest, args.replace)
+    print("installed %s: %s" % (kind, filename))
+    if kind == "fonts":
+        refresh_font_cache()
+    return 0
+
+
+# ------------------------------------------------------------------ use
+
+def font_family_installed(family):
+    wanted = _normalized(family)
+    for name, _scope, _path in list_entries("fonts"):
+        if wanted in (_normalized(Path(name).stem),
+                      _normalized(Path(name).name)):
+            return True
+    fc_list = shutil.which("fc-list")
+    if fc_list:
+        try:
+            result = subprocess.run(
+                [fc_list, ":", "family"], capture_output=True, text=True,
+                timeout=10, check=False)
+            if result.returncode == 0:
+                for line in result.stdout.splitlines():
+                    for candidate in line.split(","):
+                        if candidate.strip().lower() == family.lower():
+                            return True
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return False
+
+
+def find_wallpaper(value):
+    candidate = Path(value)
+    if candidate.is_absolute():
+        if (candidate.is_file()
+                and candidate.suffix.lower() in WALLPAPER_EXTS):
+            return candidate.resolve()
+        raise AppearanceError(
+            "not an existing PNG/JPEG image: %s" % value)
+    if ".." in PurePosixPath(value).parts:
+        raise AppearanceError("invalid wallpaper name: %r" % value)
+    matches = []
+    for name, _scope, path in list_entries("wallpapers"):
+        if name == value or Path(name).name == value:
+            matches.append(path)
+    if not matches:
+        raise AppearanceError("wallpaper not installed: %s" % value)
+    return matches[0].resolve()
+
+
+def cmd_use(args):
+    kind = normalize_type(args.kind)
+    value = args.name
+    if kind in ("icons", "gtk", "cursor"):
+        validate_name(value, "theme name")
+        if not any(name == value for name, _s, _p in list_entries(kind)):
+            raise AppearanceError("%s theme not installed: %s" % (kind, value))
+        write_setting(SETTING_KEYS[kind], value)
+        write_setting("toolkit-integration", "on")
+    elif kind == "fonts":
+        validate_name(value, "font family")
+        if not font_family_installed(value):
+            raise AppearanceError("font family not installed: %s" % value)
+        write_setting(SETTING_KEYS[kind], value)
+        write_setting("toolkit-integration", "on")
+    else:  # wallpapers
+        path = find_wallpaper(value)
+        write_setting(SETTING_KEYS[kind], str(path))
+        value = str(path)
+    print("%s: %s" % (kind, value))
+    return 0
+
+
+# --------------------------------------------------------------- remove
+
+def cmd_remove(args):
+    kind = normalize_type(args.kind)
+    name = args.name
+    if not args.yes:
+        raise AppearanceError(
+            "refusing to remove without --yes: %s %s" % (kind, name))
+    validate_name(name)
+    base = user_dir(kind)
+    target = base / name
+    if target.is_symlink():
+        raise AppearanceError("refusing to remove a symlink: %s" % target)
+    if not os.path.lexists(target):
+        if any(n == name for n, scope, _p in list_entries(kind)
+               if scope == "system"):
+            raise AppearanceError(
+                "refusing to remove system %s: %s" % (kind, name))
+        raise AppearanceError("%s not installed for this user: %s"
+                              % (kind, name))
+    if kind in ("icons", "gtk", "cursor"):
+        if kind not in theme_kind_of(target):
+            raise AppearanceError("%s is not a %s theme" % (name, kind))
+        others = theme_kind_of(target) - {kind}
+        if others:
+            raise AppearanceError(
+                "%s also provides %s; refusing to remove the shared "
+                "directory" % (name, ", ".join(sorted(others))))
+    if is_selected(kind, name, target):
+        raise AppearanceError(
+            "%s %s is currently selected; select another first"
+            % (kind, name))
+    if target.is_dir():
+        shutil.rmtree(target)
+    else:
+        target.unlink()
+    print("removed %s: %s" % (kind, name))
+    if kind == "fonts":
+        refresh_font_cache()
+    return 0
+
+
+# ------------------------------------------------------------------ cli
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        prog="aurora-appearance",
+        description="Install and select user-local icons, GTK/cursor "
+                    "themes, fonts and wallpapers for Aurora.")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_list = sub.add_parser("list", help="list installed appearance items")
+    p_list.add_argument("kind", nargs="?", default="all",
+                        choices=list(TYPES) + ["all"])
+    p_list.set_defaults(func=cmd_list)
+
+    p_install = sub.add_parser(
+        "install", help="install from a directory, file or archive")
+    p_install.add_argument("path")
+    p_install.add_argument(
+        "--type", default="auto",
+        choices=["auto"] + list(TYPES))
+    p_install.add_argument("--replace", action="store_true",
+                           help="overwrite an existing install")
+    p_install.set_defaults(func=cmd_install)
+
+    p_use = sub.add_parser("use", help="select an installed item")
+    p_use.add_argument("kind", choices=list(TYPES))
+    p_use.add_argument("name", metavar="NAME_OR_PATH")
+    p_use.set_defaults(func=cmd_use)
+
+    p_remove = sub.add_parser("remove", help="remove a user-installed item")
+    p_remove.add_argument("kind", choices=list(TYPES))
+    p_remove.add_argument("name")
+    p_remove.add_argument("--yes", action="store_true",
+                          help="confirm removal")
+    p_remove.set_defaults(func=cmd_remove)
+
+    p_current = sub.add_parser("current", help="show current selections")
+    p_current.set_defaults(func=cmd_current)
+    return parser
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    try:
+        return args.func(args)
+    except AppearanceError as error:
+        print("error: %s" % error, file=sys.stderr)
+        return 1
+    except (OSError, tarfile.TarError, zipfile.BadZipFile) as error:
+        print("error: %s" % error, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

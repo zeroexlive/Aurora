@@ -96,8 +96,8 @@ with tempfile.TemporaryDirectory(prefix="aurora-display-") as tmp:
         assert ("_NET_WM_STRUT_PARTIAL=0,0,45,0,0,0,0,0,1280,2559,0,0"
                 in panel), panel
         dock = props(env, "Aurora Dock")
-        assert "x=1701 y=687 width=438 height=103" in dock, dock
-        assert ("_NET_WM_STRUT_PARTIAL=0,0,0,113,0,0,0,0,0,0,1701,2138"
+        assert "x=1595 y=680 width=650 height=110" in dock, dock
+        assert ("_NET_WM_STRUT_PARTIAL=0,0,0,120,0,0,0,0,0,0,1595,2244"
                 in dock), dock
         desktop = props(env, "Aurora Desktop")
         assert "x=1280 y=0 width=1280 height=800" in desktop, desktop

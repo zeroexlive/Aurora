@@ -1,4 +1,5 @@
 #include "icons.h"
+#include "settings.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -156,6 +157,12 @@ bool icon_theme_name(char *out, size_t out_size)
     const char *env = getenv("AURORA_ICON_THEME");
     if (env && valid_theme_name(env) && strlen(env) < out_size) {
         snprintf(out, out_size, "%s", env);
+        return true;
+    }
+    char saved[128];
+    if (settings_read("icon-theme", saved, sizeof saved) &&
+        valid_theme_name(saved) && strlen(saved) < out_size) {
+        snprintf(out, out_size, "%s", saved);
         return true;
     }
     if (gtk_theme_name(out, out_size))

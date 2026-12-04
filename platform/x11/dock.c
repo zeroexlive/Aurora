@@ -25,7 +25,7 @@ int dock_hit(int x, int y)
 {
     if (x < 12 || x >= DOCK_WIDTH - 12 || y < 5 || y >= DOCK_HEIGHT)
         return -1;
-    int i = (x - 12) / 65;
+    int i = (x - 12) / ((DOCK_WIDTH - 24) / DOCK_COUNT);
     return i < DOCK_COUNT ? i : -1;
 }
 

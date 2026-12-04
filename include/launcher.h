@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#define LAUNCH_PAGE 12
+#define LAUNCH_PAGE 15
 #define LAUNCH_MAX 4096
 
 typedef struct {

@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include <errno.h>
 #include <limits.h>
+#include <strings.h>
 static bool valid(const char*k,const char*v){
  if(!strcmp(k,"theme"))return !strcmp(v,"light")||!strcmp(v,"dark");
  if(!strcmp(k,"accent"))return palette_accent_valid(v);
@@ -19,14 +20,20 @@ static bool valid(const char*k,const char*v){
  if(!strcmp(k,"pointer-speed"))return !strcmp(v,"slow")||!strcmp(v,"normal")||!strcmp(v,"fast");
  if(!strcmp(k,"idle-action"))return !strcmp(v,"off")||!strcmp(v,"suspend");
  if(!strcmp(k,"gtk-theme")||!strcmp(k,"icon-theme")||!strcmp(k,"cursor-theme")){
-  if(!*v)return false;
-  for(const char*p=v;*p;p++){bool ok=(*p>='A'&&*p<='Z')||(*p>='a'&&*p<='z')||(*p>='0'&&*p<='9')||*p=='.'||*p=='_'||*p=='-';if(!ok)return false;}
+  size_t n=strlen(v);if(!n||n>96||!strcmp(v,".")||!strcmp(v,".."))return false;
+  for(const char*p=v;*p;p++){bool ok=(*p>='A'&&*p<='Z')||(*p>='a'&&*p<='z')||(*p>='0'&&*p<='9')||*p==' '||*p=='.'||*p=='_'||*p=='-'||*p=='+';if(!ok)return false;}
   return true;
  }
  if(!strcmp(k,"font")){
-  if(!*v)return false;
-  for(const char*p=v;*p;p++){bool ok=(*p>='A'&&*p<='Z')||(*p>='a'&&*p<='z')||(*p>='0'&&*p<='9')||*p==' '||*p=='.'||*p=='_'||*p=='-';if(!ok)return false;}
+  size_t n=strlen(v);if(!n||n>128)return false;
+  for(const char*p=v;*p;p++){bool ok=(*p>='A'&&*p<='Z')||(*p>='a'&&*p<='z')||(*p>='0'&&*p<='9')||*p==' '||*p=='.'||*p=='_'||*p=='-'||*p==','||*p=='+';if(!ok)return false;}
   return true;
+ }
+ if(!strcmp(k,"wallpaper-path")){
+  size_t n=strlen(v);if(n<5||n>=SETTINGS_VALUE_MAX||v[0]!='/')return false;
+  for(const char*p=v;*p;p++)if((unsigned char)*p<32||*p==127)return false;
+  const char*dot=strrchr(v,'.');if(!dot)return false;
+  return !strcasecmp(dot,".png")||!strcasecmp(dot,".jpg")||!strcasecmp(dot,".jpeg");
  }
  return false;
 }
@@ -40,11 +47,11 @@ static int directory(void){
  if(fd<0)return -1;
  if(fstat(fd,&st)||st.st_uid!=getuid()||(st.st_mode&077)){close(fd);return -1;}return fd;
 }
-static bool key_ok(const char*k){return !strcmp(k,"motion")||!strcmp(k,"theme")||!strcmp(k,"accent")||!strcmp(k,"profile")||!strcmp(k,"wallpaper")||!strcmp(k,"widgets")||!strcmp(k,"dnd")||!strcmp(k,"toolkit-integration")||!strcmp(k,"gtk-theme")||!strcmp(k,"icon-theme")||!strcmp(k,"cursor-theme")||!strcmp(k,"font")||!strcmp(k,"screensaver")||!strcmp(k,"pointer-speed")||!strcmp(k,"key-repeat")||!strcmp(k,"idle-action");}
+static bool key_ok(const char*k){return !strcmp(k,"motion")||!strcmp(k,"theme")||!strcmp(k,"accent")||!strcmp(k,"profile")||!strcmp(k,"wallpaper")||!strcmp(k,"widgets")||!strcmp(k,"dnd")||!strcmp(k,"toolkit-integration")||!strcmp(k,"gtk-theme")||!strcmp(k,"icon-theme")||!strcmp(k,"cursor-theme")||!strcmp(k,"font")||!strcmp(k,"screensaver")||!strcmp(k,"pointer-speed")||!strcmp(k,"key-repeat")||!strcmp(k,"idle-action")||!strcmp(k,"wallpaper-path");}
 bool settings_read(const char*k,char*out,size_t cap){
  if(!key_ok(k)||cap<2)return false;
  int d=directory();if(d<0)return false;int f=openat(d,k,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);close(d);if(f<0)return false;
- struct stat st;char b[32];ssize_t n=-1;if(!fstat(f,&st)&&S_ISREG(st.st_mode)&&st.st_uid==getuid()&&!(st.st_mode&077))n=read(f,b,sizeof b-1);close(f);
+ struct stat st;char b[SETTINGS_VALUE_MAX];ssize_t n=-1;if(!fstat(f,&st)&&S_ISREG(st.st_mode)&&st.st_uid==getuid()&&!(st.st_mode&077))n=read(f,b,sizeof b-1);close(f);
  if(n<=0||n>=(ssize_t)sizeof b-1)return false;
  b[n]=0;if(b[n-1]=='\n')b[--n]=0;if(strlen(b)!=(size_t)n||!valid(k,b)||(size_t)n>=cap)return false;memcpy(out,b,(size_t)n+1);return true;
 }
@@ -84,7 +91,7 @@ bool settings_apply(const char *const *keys,
         if (!settings_valid(keys[i], values[i]))
             return false;
 
-    char previous[SETTINGS_TRANSACTION_MAX][32];
+    char previous[SETTINGS_TRANSACTION_MAX][SETTINGS_VALUE_MAX];
     bool existed[SETTINGS_TRANSACTION_MAX];
     for (size_t i = 0; i < count; i++)
         existed[i] =

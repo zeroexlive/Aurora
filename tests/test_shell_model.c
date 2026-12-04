@@ -21,7 +21,7 @@ int main(void) {
     assert(dock.keyboard == SHELL_KEYBOARD_ON_DEMAND);
 
     shell_surface_layout dock125 = shell_layout(SHELL_SURFACE_DOCK, 1280, 800, 125);
-    assert(dock125.width == 438 && dock125.height == 103);
+    assert(dock125.width == 650 && dock125.height == 110);
 
     shell_surface_layout small = shell_layout(SHELL_SURFACE_DOCK, 300, 200, 100);
     assert(small.width == 300 && small.x == 0 && small.y >= 0);

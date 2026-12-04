@@ -1,3 +1,54 @@
+# Aurora Native — complete-desktop work in progress
+
+Aurora is an alpha, independent, lightweight Linux desktop
+(X11 session with Openbox; experimental Wayland layer-shell
+client for wlroots compositors). The goal is a complete
+Xfce-class desktop with Aurora's own shell and visual identity.
+The honest feature-by-feature checklist against Xfce, including
+what is Done/Partial/Missing, is `docs/XFCE-PARITY.md`.
+
+Install on Ubuntu/Debian as your normal user:
+
+```sh
+sudo apt install build-essential cmake pkg-config libx11-dev \
+  libxext-dev libpng-dev libglib2.0-dev libxft-dev \
+  libfontconfig1-dev python3 xvfb openbox dbus-x11 x11-utils
+bash install.sh
+```
+
+This installs into `~/.local` and does not replace your existing
+desktop. Keep your current session as a fallback; Aurora is
+alpha and a real display-manager login is not yet verified.
+
+## Third-party icons, themes, fonts, cursors, wallpapers
+
+`aurora-appearance` installs assets from a directory, a loose
+font/wallpaper file, or a `.tar`/`.tar.gz`/`.tar.xz`/`.zip`
+archive into your user XDG locations (never system dirs), with
+archive traversal/symlink rejection and size caps:
+
+```sh
+aurora-appearance install ~/Downloads/Papirus.tar.gz
+aurora-appearance install ~/Downloads/MyTheme.zip
+aurora-appearance install ~/Downloads/Inter.ttf
+aurora-appearance list
+aurora-appearance use icons Papirus
+aurora-appearance use gtk MyTheme
+aurora-appearance use fonts Inter
+aurora-appearance use wallpapers ~/Pictures/wall.png
+aurora-appearance current
+aurora-appearance remove icons Papirus --yes
+aurora-ctl reload-settings   # apply to the running shell
+```
+
+You can also pick installed assets in Aurora Settings → Theme.
+Selecting an icon/GTK/cursor theme or font enables Aurora's
+opt-in XSETTINGS publishing so GTK/Qt apps follow; no other
+desktop's configuration is written. Wallpapers must be PNG or
+JPEG; fonts TTF/OTF/TTC. The shell renders text through
+Xft/fontconfig when available, so installed fonts apply to
+Aurora surfaces.
+
 # Aurora Native 0.18 Alpha — Wayland foundation
 
 This cumulative release retains the X11 desktop/session. It adds a separate **experimental, noninteractive Wayland layer-shell preview**, not a full Wayland shell or compositor. `aurora-backend detect` reports display environment variables (not a connectivity check). `aurora-backend x11 --desktop` explicitly runs the existing X11 core. `aurora-backend wayland-preview --probe` checks the Wayland registry for wl_compositor, wl_shm and zwlr_layer_shell_v1. `aurora-backend wayland-preview` explicitly creates a gradient background, top panel (40 logical pixels, requests exclusive zone), and bottom dock (320 x 58). These are decorative, input-transparent surfaces; no application launch, real wallpaper, IPC, window management, keyboard, notification service, tray, or session registration in the Wayland preview. Shared C palette engine is reused with fixed violet seed. No automatic switching of existing sessions. Do not start a second shell on your daily compositor; use a nested disposable compositor supporting wlr-layer-shell, e.g. Sway, with an isolated configuration. GNOME/KDE support cannot be assumed. Stop the preview with Ctrl+C in its terminal. XWayland app support depends on compositor configuration.

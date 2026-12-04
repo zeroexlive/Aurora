@@ -23,6 +23,7 @@
 #include "launcher.h"
 #include "text.h"
 #include "icons.h"
+#include "settings.h"
 #include "sni.h"
 #include "controls.h"
 #include "notifications.h"
@@ -140,6 +141,9 @@ static struct image *icon_image(struct app *a,const char *name){
 static void load_wallpaper(struct app *a){
  const char *path=getenv("AURORA_WALLPAPER");
  char buf[4096];
+ char saved[SETTINGS_VALUE_MAX];
+ if((!path||!*path)&&settings_read("wallpaper-path",saved,sizeof saved))
+  path=saved;
  if(!path||!*path){
   const char *home=getenv("HOME");
   if(home){
@@ -718,7 +722,7 @@ int main(int argc,char **argv){
   a.data_device=zwlr_data_control_manager_v1_get_data_device(a.data_manager,a.seat);
   if(a.data_device)zwlr_data_control_device_v1_add_listener(a.data_device,&data_device_listener,&a);
  }
- palette_apply(0x9853e7,false);signal(SIGINT,on_signal);signal(SIGTERM,on_signal);
+ palette_apply(0x9853e7,true);signal(SIGINT,on_signal);signal(SIGTERM,on_signal);
  shell_state_init(&a.state);launch_load(&a.index);load_wallpaper(&a);controls_init(&a.ctl);sni_start();notification_start(&a.notices);
  for(unsigned i=0;i<SHELL_SURFACE_LAUNCHER;i++)if(create_layer(&a,i)<0)goto fail;
  a.started=1;

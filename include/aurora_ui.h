@@ -38,6 +38,8 @@ typedef struct {
     char sni_icons[8][128];
     control_state controls;
     bool busy;
+    bool dnd;
+    bool dark;
 } ui_state;
 
 aurora_ui *ui_create(Display *d, Window w, int width, int height);
@@ -45,6 +47,8 @@ aurora_ui *ui_create(Display *d, Window w, int width, int height);
  * Percent is clamped to 100..250; default 100. */
 void ui_set_scale(aurora_ui *u, int percent);
 void ui_destroy(aurora_ui *u);
+/* Drop cached application icons after an icon-theme change. */
+void ui_clear_icon_cache(aurora_ui *u);
 void ui_render(aurora_ui *u, ui_surface surface, const ui_state *state);
 const char *ui_backend(void);
 const char *ui_profile_name(ui_profile p);

@@ -10,7 +10,8 @@
  * icon_resolve() takes an Icon= value from a desktop entry (an
  * absolute path or a theme name) plus the desired size and scale,
  * and writes the best matching file path to out. Theme selection:
- * AURORA_ICON_THEME, then gtk-icon-theme-name from GTK settings,
+ * AURORA_ICON_THEME, then the Aurora icon-theme setting, then
+ * gtk-icon-theme-name from GTK settings,
  * then hicolor. Inheritance from index.theme is followed and
  * hicolor is always the final themed fallback, followed by the
  * unthemed pixmaps directories. PNG is preferred over SVG/XPM at

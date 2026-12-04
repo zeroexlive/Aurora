@@ -8,14 +8,15 @@ export XDG_CURRENT_DESKTOP=Aurora XDG_SESSION_DESKTOP=aurora DESKTOP_SESSION=aur
 bindir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 export PATH="$bindir:$PATH"
 sharedir="$bindir/../share/aurora-native"
-export AURORA_WALLPAPER="${AURORA_WALLPAPER:-$sharedir/wallpaper.png}"
+# Wallpaper path comes from AURORA_WALLPAPER, the wallpaper-path
+# setting (aurora-appearance), or the shell fallback locations.
 # Opt-in GTK/Qt toolkit integration: only when the user enabled it.
 aurora_config="${XDG_CONFIG_HOME:-$HOME/.config}/aurora-native"
 if [ "$(cat "$aurora_config/toolkit-integration" 2>/dev/null)" = on ]; then
- for pair in "gtk-theme GTK_THEME" "cursor-theme XCURSOR_THEME"; do
+ for pair in "gtk-theme GTK_THEME" "cursor-theme XCURSOR_THEME" "icon-theme AURORA_ICON_THEME"; do
   key=${pair%% *}; var=${pair##* }
   value=$(cat "$aurora_config/$key" 2>/dev/null || true)
-  case "$value" in ''|*[!A-Za-z0-9._-]*) ;; *) export "$var=$value" ;; esac
+  case "$value" in ''|*[!A-Za-z0-9._+\ -]*) ;; *) export "$var=$value" ;; esac
  done
 fi
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ "${AURORA_SESSION_BUS_STARTED:-}" != 1 ]; then

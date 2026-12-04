@@ -3,7 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
-typedef struct { uint32_t bg,surface,border,shadow,primary,tonal,ink,text,muted; } aurora_palette;
+typedef struct { uint32_t bg,surface,border,shadow,primary,on_primary,tonal,ink,text,muted; } aurora_palette;
 extern aurora_palette aurora_colors;
 bool palette_accent_valid(const char *s);
 uint32_t palette_parse(const char *s);

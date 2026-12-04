@@ -9,8 +9,8 @@
  * X11, layer/anchor/exclusive-zone on Wayland). */
 
 #define SHELL_DOCK_SLOTS 5
-#define SHELL_DOCK_WIDTH 350
-#define SHELL_DOCK_HEIGHT 82
+#define SHELL_DOCK_WIDTH 520
+#define SHELL_DOCK_HEIGHT 88
 #define SHELL_DOCK_MARGIN 8
 #define SHELL_PANEL_HEIGHT 36
 #define SHELL_LAUNCHER_MAX_WIDTH 800
