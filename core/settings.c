@@ -13,7 +13,7 @@ static bool valid(const char*k,const char*v){
  if(!strcmp(k,"theme"))return !strcmp(v,"light")||!strcmp(v,"dark");
  if(!strcmp(k,"accent"))return palette_accent_valid(v);
  if(!strcmp(k,"profile"))return !strcmp(v,"lite")||!strcmp(v,"balanced")||!strcmp(v,"ultra");
- if(!strcmp(k,"wallpaper"))return !strcmp(v,"fill")||!strcmp(v,"fit")||!strcmp(v,"stretch")||!strcmp(v,"center");
+ if(!strcmp(k,"wallpaper"))return !strcmp(v,"fill")||!strcmp(v,"fit")||!strcmp(v,"stretch")||!strcmp(v,"center")||!strcmp(v,"solid")||!strcmp(v,"gradient");
  if(!strcmp(k,"motion"))return !strcmp(v,"on")||!strcmp(v,"off");
  if(!strcmp(k,"widgets")||!strcmp(k,"desktop-icons")||!strcmp(k,"dnd")||!strcmp(k,"toolkit-integration")||!strcmp(k,"key-repeat")||!strcmp(k,"dock-autohide")||!strcmp(k,"taskbar"))return !strcmp(v,"on")||!strcmp(v,"off");
  if(!strcmp(k,"screensaver"))return !strcmp(v,"off")||!strcmp(v,"5")||!strcmp(v,"10")||!strcmp(v,"30");

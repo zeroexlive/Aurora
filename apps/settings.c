@@ -38,7 +38,7 @@ typedef struct {
 static row rows[] = {
     {"profile", "Profile", {"balanced", "lite", "ultra"}, 3, 0, 0},
     {"wallpaper", "Wallpaper mode",
-     {"fill", "fit", "stretch", "center"}, 4, 0, 0},
+     {"fill", "fit", "stretch", "center", "solid", "gradient"}, 6, 0, 0},
     {"motion", "Motion", {"on", "off"}, 2, 0, 0},
     {"widgets", "Desktop widgets", {"on", "off"}, 2, 0, 0},
     {"desktop-icons", "Desktop icons", {"on", "off"}, 2, 0, 0},

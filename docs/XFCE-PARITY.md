@@ -74,7 +74,7 @@ gradients), desktop icons with settings, right-click menu.
 | --- | --- | --- | --- | --- |
 | Wallpaper image and fit modes | Partial | `platform/x11/wallpaper.c`, PNG and optional JPEG, fill/fit/stretch/center, mode persisted; slideshow rotation over installed wallpapers (Settings General, off/5/15/30/60 min) | Image path not chosen in a picker and not persisted as a setting; fresh GitHub clone lacks `assets/wallpaper.png` | P0: wallpaper picker with persisted path |
 | Per-monitor wallpaper | Partial | Per-output desktop surfaces in X11 and Wayland preview | Same image everywhere; no per-output choice | P2: per-output wallpaper setting |
-| Slideshow, solid color, gradient | Partial | Timed rotation over installed wallpapers (off/5/15/30/60 min) | No solid/gradient modes | P2: color modes |
+| Slideshow, solid color, gradient | Partial | Timed rotation over installed wallpapers (off/5/15/30/60 min); solid navy and vertical gradient wallpaper modes (Settings General) | No color picker for solid/gradient | P2: color picker |
 | Desktop icons | Partial | `core/desktop_icons.c`: Desktop folder (XDG user dirs) grid, folders/files/.desktop launchers, select + double-click open, live rescan on folder change | No drag/drop, rename, delete, device icons, custom positions | P1: desktop icon context menu and drag |
 | Desktop icon settings | Partial | `desktop-icons` on/off in Settings General and `aurora-settings` | No size, arrange, sort, single/double click options | P2: icon size and click options |
 | Desktop context menu | Partial | Basic desktop menu in X11 shell | No create folder/file, paste, display settings, open terminal here | P1: full desktop menu |
