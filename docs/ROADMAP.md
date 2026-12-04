@@ -113,7 +113,9 @@ under Openbox on a real session is still outstanding.
   accent selection added 2026-12-04. Display (resolution,
   screen blank) and Input (pointer speed, key repeat) pages
   added 2026-12-04, applied by the shell via core Xlib.
-  Shortcuts/network/audio pages remain.
+  Shortcuts (reference), Network (interfaces/state) and Audio
+  (devices) pages added 2026-12-04. 0.22 settings pages complete;
+  network/audio controls remain in the control center.
 
 ## 0.23 — Power, security and session
 

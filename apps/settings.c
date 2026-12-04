@@ -9,6 +9,7 @@
 
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -43,13 +44,14 @@ static row rows[] = {
     {"key-repeat", "Key repeat", {"on", "off"}, 2, 0, 3},
 };
 static const char *pages[] = {"General", "Privacy", "Display",
-                              "Input", "About"};
-#define PAGE_COUNT 5
+                              "Input",   "Keys",    "Network",
+                              "Audio",   "About"};
+#define PAGE_COUNT 8
 static int current_page;
 #define ROW_COUNT (sizeof rows / sizeof *rows)
 #define WIDTH 420
 #define ROW_HEIGHT 44
-#define HEADER 56
+#define HEADER 64
 #define FOOTER 56
 
 static void load_rows(void)
@@ -137,8 +139,8 @@ int main(void)
             break;
         if (event.type == ButtonPress) {
             int x = event.xbutton.x, y = event.xbutton.y;
-            if (y < HEADER && x >= 150) {
-                int page = (x - 150) / 54;
+            if (y >= 28 && y < HEADER && x >= 16) {
+                int page = (x - 16) / 50;
                 if (page >= 0 && page < PAGE_COUNT)
                     current_page = page;
             } else if (y >= HEADER &&
@@ -167,16 +169,16 @@ int main(void)
             XSetForeground(display, gc, 0x171126);
             XFillRectangle(display, window, gc, 0, 0, WIDTH, height);
             XSetForeground(display, gc, 0xffffff);
-            XDrawString(display, window, gc, 20, 34, "Aurora Settings",
+            XDrawString(display, window, gc, 20, 20, "Aurora Settings",
                         15);
             for (int page = 0; page < PAGE_COUNT; page++) {
                 XSetForeground(display, gc,
                                page == current_page ? 0x9853e7
                                                     : 0x2a1b47);
-                XFillRectangle(display, window, gc, 150 + page * 54,
-                               12, 50, 28);
+                XFillRectangle(display, window, gc, 16 + page * 50,
+                               28, 46, 28);
                 XSetForeground(display, gc, 0xffffff);
-                XDrawString(display, window, gc, 154 + page * 54, 30,
+                XDrawString(display, window, gc, 20 + page * 50, 46,
                             pages[page], (int)strlen(pages[page]));
             }
             if (current_page == 2) {
@@ -191,6 +193,83 @@ int main(void)
                             (int)strlen(info));
             }
             if (current_page == 4) {
+                static const char *shortcuts[] = {
+                    "Escape        Close launcher / popup",
+                    "Enter         Launch selected app",
+                    "Page Up/Down  Launcher pages",
+                    "Backspace     Edit launcher search",
+                    "Right-click   Pin / unpin dock apps",
+                    "aurora-ctl    mission, launcher, toggle",
+                };
+                XSetForeground(display, gc, 0xffffff);
+                for (size_t i = 0;
+                     i < sizeof shortcuts / sizeof *shortcuts; i++)
+                    XDrawString(display, window, gc, 20,
+                                HEADER + 30 + (int)i * 28,
+                                shortcuts[i],
+                                (int)strlen(shortcuts[i]));
+            }
+            if (current_page == 5) {
+                XSetForeground(display, gc, 0xffffff);
+                DIR *dir = opendir("/sys/class/net");
+                int line = 0;
+                if (dir) {
+                    struct dirent *entry;
+                    while ((entry = readdir(dir)) != NULL &&
+                           line < 6) {
+                        if (entry->d_name[0] == '.')
+                            continue;
+                        char path[512], state[32] = "?";
+                        snprintf(path, sizeof path,
+                                 "/sys/class/net/%s/operstate",
+                                 entry->d_name);
+                        FILE *f = fopen(path, "r");
+                        if (f) {
+                            if (!fgets(state, sizeof state, f))
+                                strcpy(state, "?");
+                            fclose(f);
+                            state[strcspn(state, "\n")] = '\0';
+                        }
+                        char info[320];
+                        snprintf(info, sizeof info, "%s  %s",
+                                 entry->d_name, state);
+                        XDrawString(display, window, gc, 20,
+                                    HEADER + 30 + line * 28, info,
+                                    (int)strlen(info));
+                        line++;
+                    }
+                    closedir(dir);
+                }
+                if (!line)
+                    XDrawString(display, window, gc, 20,
+                                HEADER + 30,
+                                "No network interfaces found", 27);
+            }
+            if (current_page == 6) {
+                XSetForeground(display, gc, 0xffffff);
+                FILE *f = fopen("/proc/asound/cards", "r");
+                if (f) {
+                    char line_text[96];
+                    int line = 0;
+                    while (line < 6 &&
+                           fgets(line_text, sizeof line_text, f)) {
+                        line_text[strcspn(line_text, "\n")] = '\0';
+                        XDrawString(display, window, gc, 20,
+                                    HEADER + 30 + line * 28,
+                                    line_text,
+                                    (int)strlen(line_text));
+                        line++;
+                    }
+                    fclose(f);
+                } else {
+                    XDrawString(display, window, gc, 20, HEADER + 30,
+                                "No audio devices detected", 25);
+                }
+                XDrawString(display, window, gc, 20,
+                            HEADER + 30 + 6 * 28,
+                            "Volume is in the control center", 31);
+            }
+            if (current_page == 7) {
                 XSetForeground(display, gc, 0xffffff);
                 XDrawString(display, window, gc, 20, HEADER + 30,
                             "Aurora Native 0.22 (alpha)", 26);
