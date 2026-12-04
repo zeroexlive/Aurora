@@ -33,8 +33,8 @@ parity, P2 = goodies/polish, P3 = niche or later.
 | Status | Rows |
 | --- | ---: |
 | Done | 4 |
-| Partial | 129 |
-| Missing | 49 |
+| Partial | 130 |
+| Missing | 48 |
 | External dependency | 4 |
 | Total | 186 |
 
@@ -141,7 +141,7 @@ trash, removable media, network browsing, bulk rename, properties.
 | Properties and permissions | Partial | Press i in Files: name, type, size, mode, owner, modified in status line | No editable permissions, open-with, emblems dialog | P1: properties dialog |
 | Open With and MIME choice | Partial | Opens via xdg-open | No Open With menu, no default-app choice from Files | P0: Open With dialog |
 | Drag and drop | Missing | None | No drag between Files windows, desktop, dock, or other apps | P1: XDND in Files |
-| Undo and redo | Missing | Conflict refusal prevents some loss | No undo for rename/move/trash | P2: operation journal |
+| Undo and redo | Partial | Ctrl+Z in Files restores last trashed batch | No undo for rename/move, no redo | P2: operation journal |
 
 ## 6. Settings categories
 
