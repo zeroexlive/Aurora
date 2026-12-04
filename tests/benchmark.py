@@ -20,6 +20,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 PROFILES = ("lite", "balanced", "ultra")
@@ -36,6 +37,8 @@ WORKLOAD_COMMANDS = {
     ),
     "status": ("status",),
     "window-churn": (),
+    "files": (),
+    "notifications": (),
 }
 WORKLOAD_COMMANDS["mixed"] = (
     WORKLOAD_COMMANDS["surfaces"] + WORKLOAD_COMMANDS["wallpaper"] +
@@ -184,8 +187,21 @@ def latency_summary(samples):
     }
 
 
+def create_files_fixture(root):
+    fixture = root / "files-fixture"
+    payload = bytes(range(256)) * 256  # 64 KiB
+    for directory in range(10):
+        path = fixture / f"dir-{directory:02d}"
+        path.mkdir(parents=True)
+        for index in range(10):
+            (path / f"file-{index:02d}.bin").write_bytes(payload)
+    (fixture / "link-to-first").symlink_to("dir-00/file-00.bin")
+    return fixture
+
+
 def run_workload(socket_path, name, operations, seconds,
-                 client_binary=None, env=None):
+                 client_binary=None, env=None, build=None, root=None,
+                 profile="balanced"):
     """Run a workload spread across the sample window.
 
     IPC workloads measure synchronous command round trips, which
@@ -199,10 +215,40 @@ def run_workload(socket_path, name, operations, seconds,
         return {"name": name, "operations": 0,
                 "latency_ms": latency_summary([])}
     interval = seconds / operations
+    if name == "notifications":
+        if build is None:
+            raise RuntimeError("notifications workload needs build dir")
+        result = subprocess.run(
+            [str(build / "test-notify-client"), "burst",
+             str(operations), str(max(0, int(interval * 1000)))],
+            env=env, text=True, capture_output=True,
+            timeout=seconds + 10)
+        if result.returncode != 0:
+            raise RuntimeError(
+                f"notification burst failed: {result.stderr.strip()}")
+        samples = [float(line.split()[1])
+                   for line in result.stdout.splitlines()
+                   if line.startswith("LATENCY ")]
+        if len(samples) != operations:
+            raise RuntimeError(
+                f"notification burst returned {len(samples)} samples")
+        return {"name": name, "operations": operations,
+                "latency_ms": latency_summary(samples)}
     samples = []
     for index in range(operations):
         started = time.monotonic()
-        if name == "window-churn":
+        if name == "files":
+            if build is None or root is None:
+                raise RuntimeError("files workload needs build/root")
+            destination = root / f"files-output-{profile}-{index}"
+            result = subprocess.run(
+                [str(build / "benchmark-fileops"),
+                 str(root / "files-fixture"), str(destination)],
+                env=env, text=True, capture_output=True, timeout=30)
+            if result.returncode != 0:
+                raise RuntimeError(
+                    f"files copy failed: {result.stderr.strip()}")
+        elif name == "window-churn":
             if client_binary is None:
                 raise RuntimeError("window-churn needs nested-wm client")
             client = subprocess.Popen(
@@ -230,6 +276,43 @@ def run_workload(socket_path, name, operations, seconds,
             time.sleep(remaining)
     return {"name": name, "operations": operations,
             "latency_ms": latency_summary(samples)}
+
+
+def start_memory_sampler(pid, interval, started):
+    samples = []
+    stop = threading.Event()
+
+    def sample():
+        while not stop.is_set():
+            try:
+                current = process_sample(pid)
+            except (FileNotFoundError, ProcessLookupError):
+                break
+            samples.append({
+                "elapsed_seconds": round(time.monotonic() - started, 3),
+                "rss_kib": current["rss_kib"],
+                "pss_kib": current["pss_kib"],
+                "uss_kib": current["uss_kib"],
+            })
+            stop.wait(interval)
+
+    thread = threading.Thread(target=sample, daemon=True)
+    thread.start()
+    return stop, thread, samples
+
+
+def memory_series_summary(samples):
+    if not samples:
+        return None
+    return {
+        "samples": len(samples),
+        "peak_rss_kib": max(sample["rss_kib"] for sample in samples
+                            if sample["rss_kib"] is not None),
+        "peak_pss_kib": max(sample["pss_kib"] for sample in samples
+                            if sample["pss_kib"] is not None),
+        "final_rss_kib": samples[-1]["rss_kib"],
+        "final_pss_kib": samples[-1]["pss_kib"],
+    }
 
 
 def wait_for_startup(socket_path, process, timeout=10.0):
@@ -273,7 +356,8 @@ def stop_process(process, timeout=3.0):
 
 
 def run_once(build, resolution, profiles, seconds, settle, ping_samples,
-             use_wm, workload="idle", workload_operations=40):
+             use_wm, workload="idle", workload_operations=40,
+             workload_seconds=None, memory_sample_seconds=0):
     width, height = resolution
     with tempfile.TemporaryDirectory(prefix="aurora-benchmark-") as temp:
         root = pathlib.Path(temp)
@@ -293,7 +377,10 @@ def run_once(build, resolution, profiles, seconds, settle, ping_samples,
         })
         xvfb = None
         wm = None
+        bus = None
         core = None
+        if workload == "files":
+            create_files_fixture(root)
         stderr_path = root / "aurora-native.stderr"
         try:
             xvfb = subprocess.Popen(
@@ -304,6 +391,14 @@ def run_once(build, resolution, profiles, seconds, settle, ping_samples,
             display = read_line_with_timeout(xvfb.stdout, 5, "Xvfb")
             env["DISPLAY"] = ":" + display
 
+            if workload == "notifications":
+                bus = subprocess.Popen(
+                    ["dbus-daemon", "--session", "--print-address=1",
+                     "--nofork"],
+                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    text=True)
+                env["DBUS_SESSION_BUS_ADDRESS"] = \
+                    read_line_with_timeout(bus.stdout, 5, "D-Bus daemon")
             if use_wm:
                 wm = subprocess.Popen(
                     [str(build / "nested-wm"), "wm"], env=env,
@@ -337,14 +432,32 @@ def run_once(build, resolution, profiles, seconds, settle, ping_samples,
                     starts = {name: process_sample(process.pid)
                               for name, process in processes.items()}
                     sample_started = time.monotonic()
+                    sampler = None
+                    if memory_sample_seconds:
+                        sampler = start_memory_sampler(
+                            core.pid, memory_sample_seconds,
+                            sample_started)
+                    active_seconds = (workload_seconds
+                                      if workload_seconds is not None
+                                      else seconds)
                     workload_result = run_workload(
                         socket_path, workload, workload_operations,
-                        seconds,
+                        active_seconds,
                         client_binary=(build / "nested-wm"
                                        if workload == "window-churn"
                                        else None),
-                        env=env)
+                        env=env, build=build, root=root,
+                        profile=profile)
+                    remaining = seconds - (
+                        time.monotonic() - sample_started)
+                    if remaining > 0:
+                        time.sleep(remaining)
                     elapsed = time.monotonic() - sample_started
+                    memory_series = []
+                    if sampler is not None:
+                        sampler[0].set()
+                        sampler[1].join(timeout=2)
+                        memory_series = sampler[2]
                     ends = {name: process_sample(process.pid)
                             for name, process in processes.items()}
 
@@ -365,6 +478,9 @@ def run_once(build, resolution, profiles, seconds, settle, ping_samples,
                             for name in processes
                         },
                         "workload": workload_result,
+                        "memory_series": memory_series,
+                        "memory_series_summary":
+                            memory_series_summary(memory_series),
                         "ipc_ping_ms": latency_summary(ping_ms),
                     })
 
@@ -392,6 +508,7 @@ def run_once(build, resolution, profiles, seconds, settle, ping_samples,
         finally:
             stop_process(core)
             stop_process(wm)
+            stop_process(bus)
             stop_process(xvfb)
 
 
@@ -448,6 +565,14 @@ def aggregate(runs):
                         key: value for key, value in
                         latency_summary(workload_samples).items()
                         if key != "samples"},
+                },
+                "memory_series_summary": {
+                    key: summarize([
+                        (profile.get("memory_series_summary") or {})
+                        .get(key) for profile in profiles])
+                    for key in ("samples", "peak_rss_kib",
+                                "peak_pss_kib", "final_rss_kib",
+                                "final_pss_kib")
                 },
                 "ipc_ping_ms": {
                     "count": len(ping_samples),
@@ -567,6 +692,12 @@ def parse_args(argv):
                         help="workload during each sample (default: idle)")
     parser.add_argument("--workload-operations", type=int, default=40,
                         help="operations spread across each sample")
+    parser.add_argument("--workload-seconds", type=float,
+                        help="active workload seconds within the sample; "
+                             "the remainder is idle soak")
+    parser.add_argument("--memory-sample-seconds", type=float, default=0,
+                        help="record core memory time series at this "
+                             "interval (0 disables)")
     parser.add_argument("--wm", choices=("none", "nested"), default="none",
                         help="run the minimal EWMH test WM")
     parser.add_argument("--output", type=pathlib.Path,
@@ -591,6 +722,12 @@ def parse_args(argv):
         parser.error("--workload-operations must be between 1 and 1000")
     if args.workload == "window-churn" and args.wm != "nested":
         parser.error("window-churn workload requires --wm nested")
+    if args.workload_seconds is not None and not \
+            0.1 <= args.workload_seconds <= args.seconds:
+        parser.error("--workload-seconds must be within sample seconds")
+    if args.memory_sample_seconds and not \
+            0.1 <= args.memory_sample_seconds <= 60:
+        parser.error("--memory-sample-seconds must be 0 or 0.1..60")
     return args
 
 
@@ -605,6 +742,15 @@ def main(argv=None):
         raise SystemExit(f"missing test WM: {build / 'nested-wm'}")
     if not shutil.which("Xvfb"):
         raise SystemExit("Xvfb is required")
+    if args.workload == "files" and \
+            not (build / "benchmark-fileops").is_file():
+        raise SystemExit(f"missing benchmark helper: {build / 'benchmark-fileops'}")
+    if args.workload == "notifications":
+        if not (build / "test-notify-client").is_file():
+            raise SystemExit(
+                f"missing notify client: {build / 'test-notify-client'}")
+        if not shutil.which("dbus-daemon"):
+            raise SystemExit("dbus-daemon is required")
 
     runs = []
     for resolution in args.resolutions:
@@ -613,7 +759,8 @@ def main(argv=None):
                 build, resolution, args.profiles, args.seconds,
                 args.settle_seconds, args.ping_samples,
                 args.wm == "nested", args.workload,
-                args.workload_operations))
+                args.workload_operations, args.workload_seconds,
+                args.memory_sample_seconds))
 
     report = {
         "schema_version": 3,
@@ -628,11 +775,18 @@ def main(argv=None):
             "workload_operations_per_profile": (
                 0 if args.workload == "idle"
                 else args.workload_operations),
+            "workload_seconds_per_profile": (
+                args.workload_seconds
+                if args.workload_seconds is not None else args.seconds),
+            "memory_sample_seconds": args.memory_sample_seconds,
             "workload_definition": (
                 "operations spread evenly across the sample; IPC "
                 "latency is the synchronous command round trip; "
                 "window-churn latency is test-client launch to "
-                "mapped-window banner, then client termination"),
+                "mapped-window banner, then client termination; "
+                "files copies a 100-file/6.4MiB fixture tree through "
+                "production fileops per operation; notifications "
+                "sends Notify calls on a private session bus"),
             "settle_seconds_after_profile_change": args.settle_seconds,
             "startup_definition":
                 "process launch to first successful direct IPC ping",

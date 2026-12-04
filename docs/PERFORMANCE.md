@@ -33,14 +33,19 @@ so they are not silently attributed to Aurora.
 - **IPC ping:** direct Unix-socket connect/send/reply round trips after
   the sample, summarized as median/p95/max. It excludes
   `aurora-ctl` process startup.
-- **Workload:** `--workload idle|surfaces|wallpaper|status|mixed|window-churn`
+- **Workload:** `--workload idle|surfaces|wallpaper|status|mixed|window-churn|files|notifications`
   spreads `--workload-operations` operations across the sample.
   IPC workload latency is the synchronous command round trip, including
   shell work done before replying. `mixed` cycles launcher, controls,
   Mission Control, notifications, wallpaper modes and status.
   `window-churn` launches and terminates minimal test clients; its
   latency is client launch to mapped-window banner, while shell
-  CPU/memory are sampled around the whole window.
+  CPU/memory are sampled around the whole window. `files` copies a
+  100-file, 6.4 MiB fixture tree through production `fileops` per
+  operation. `notifications` sends synchronous Notify calls on a
+  private session bus. `--workload-seconds` limits active work within
+  a longer sample for soak tests, and `--memory-sample-seconds`
+  records a core RSS/PSS/USS time series.
 - **Environment:** kernel, architecture, CPU model, logical CPUs,
   total RAM, binary sizes, selected CMake cache values, and the Git
   commit/dirty state are recorded in every JSON report.
@@ -183,11 +188,54 @@ Raw reports:
 - `docs/benchmark-0.25-window-churn-xlib.json`
 - `docs/benchmark-0.25-window-churn-cui.json`
 
+## 2026-12-04 soak, Files and notification results
+
+Balanced profile, 1920x1080, Xvfb, minimal EWMH test WM.
+
+Soak is one run per renderer: 10 seconds of mixed workload
+(80 operations), then 60 seconds idle, with core memory sampled every
+5 seconds. Files is the median of three 10-second runs, 20 fixture
+copies per run. Notifications is one 30-second run, 20 synchronous
+Notify calls.
+
+| Workload | Renderer | Core CPU | Core PSS | Operation latency median / p95 |
+| --- | --- | ---: | ---: | ---: |
+| Soak final | Xlib | 2.24% over 70s | 17,807 KiB | 1.31 / 68.05 ms |
+| Soak final | CUI | 2.87% over 70s | 34,934 KiB | 3.53 / 74.66 ms |
+| Files copy | Xlib | 0.10% shell | 12,261 KiB | 12.38 / 21.42 ms |
+| Files copy | CUI | 0.0% shell | 20,916 KiB | 7.58 / 14.93 ms |
+| Notifications | Xlib | 0.10% | 12,570 KiB | 503 / 989 ms |
+| Notifications | CUI | 0.13% | 21,276 KiB | 503 / 988 ms |
+
+Interpretation:
+
+- Soak memory rises during the first 5 seconds of mixed work, then
+  stays flat for the remaining 65 seconds in both renderers
+  (Xlib 17,882 to 17,810 KiB PSS; CUI 34,979 to 34,945 KiB). That is
+  retained allocator/surface buffers, not a continuing leak in this
+  window. It does not prove hour-scale stability.
+- Files copy latency includes helper process startup plus copying
+  100 files / 6.4 MiB through production `fileops`. Xlib/CUI shell
+  builds share that code; the latency difference is host noise, not
+  a renderer effect. Shell CPU/memory stay at idle levels.
+- Notification latency is dominated by the shell's 1-second poll:
+  D-Bus is pumped in `platform_tick`, so a synchronous Notify waits
+  uniformly for the next tick (median about 0.5s, p95 about 1s).
+  CPU and memory cost are negligible. Polling the D-Bus connection
+  alongside X11/IPC is the obvious latency fix.
+
+Raw reports:
+
+- `docs/benchmark-0.25-soak-xlib.json`
+- `docs/benchmark-0.25-soak-cui.json`
+- `docs/benchmark-0.25-files-xlib.json`
+- `docs/benchmark-0.25-files-cui.json`
+- `docs/benchmark-0.25-notifications-xlib.json`
+- `docs/benchmark-0.25-notifications-cui.json`
+
 ## Remaining 0.25 measurement work
 
-- Longer soak after mixed workload to distinguish retained buffers
-  from memory leaks.
-- Files operations and notification bursts.
+- Hour-scale soak and Files GUI interaction/thumbnail workloads.
 - Frame/input latency on a real display; Xvfb cannot establish this.
 - Full-session breakdown with Openbox and real services.
 - ARM64/ARMv7 measurements on real targets or clearly labelled

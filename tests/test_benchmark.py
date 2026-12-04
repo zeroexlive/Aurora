@@ -40,6 +40,13 @@ assert benchmark.workload_commands("wallpaper", 5) == [
 assert len(benchmark.workload_commands("mixed", 13)) == 13
 assert benchmark.latency_summary([1.0, 2.0, 3.0])["p95"] == 3.0
 
+series = benchmark.memory_series_summary([
+    {"rss_kib": 100, "pss_kib": 90},
+    {"rss_kib": 130, "pss_kib": 120},
+    {"rss_kib": 110, "pss_kib": 100}])
+assert series["peak_pss_kib"] == 120
+assert series["final_pss_kib"] == 100
+
 runs = [{
     "resolution": "1280x800",
     "startup_ms": 50,

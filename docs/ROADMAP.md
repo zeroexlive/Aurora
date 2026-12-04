@@ -151,9 +151,9 @@ under Openbox on a real session is still outstanding.
 - x86_64, ARM64 and ARMv7 verification on real targets or emulation.
 - Repeatable performance measurement with methodology recorded:
   benchmark harness, Xlib/CUI Xvfb baselines, 60-second idle, mixed
-  workload and window-churn measurements added 2026-12-04
-  (`docs/PERFORMANCE.md`); soak/Files/notification, full-session and
-  ARM measurements remain.
+  workload, window-churn, soak, Files and notification measurements
+  added 2026-12-04 (`docs/PERFORMANCE.md`); full-session and ARM
+  measurements remain.
 
 ## 0.26 — Wayland integration
 
