@@ -81,11 +81,29 @@ quit the preview cleanly. Note `seat-caps=0` in `--probe` output
 on headless sway: no physical devices exist until a virtual
 device is created, so capabilities arrive later.
 
+## Clipboard and screenshot
+
+Clipboard uses `zwlr_data_control_manager_v1` (no surface focus
+needed, as a shell clipboard manager requires): the preview
+receives selection offers, reads `text/plain` selections, and
+sets the selection on the `c` key. Screenshot uses
+`zwlr_screencopy_manager_v1`: `--screenshot file.ppm` captures
+the first output to a PPM. These are the wlroots-native paths;
+xdg-desktop-portal equivalents need a running portal service and
+remain unimplemented. `--probe` reports `clipboard=` and
+`screencopy=` availability.
+
+Verified under sway headless 2026-12-04: the injector set the
+selection to `aurora-clipboard-test` via data-control and the
+preview read it back; `--screenshot` produced a 1280x800 PPM.
+A flush bug was found here: the receive request must be flushed
+before reading the pipe, or the source never writes.
+
 ## Test
 
 `tests/wayland_preview.py` (CTest `wayland-preview`) probes, runs
-the preview, injects a dock click and `q` key, and checks the
-event log when `WAYLAND_DISPLAY` is set; it skips (77) otherwise.
+the preview, injects a clipboard selection, dock click and `q` key,
+captures a screenshot, and checks the event log when `WAYLAND_DISPLAY` is set; it skips (77) otherwise.
 Run it inside a wlroots compositor session; a skipped run is not
 a pass.
 
@@ -95,7 +113,7 @@ a pass.
   model geometry/state but still render placeholder patterns
   instead of apps, clock, tray and search.
 - Real-device input: cursor rendering, touch, gestures, key repeat.
-- Portals for clipboard/screenshot; data-control or portal
-  clipboard, screencopy or portal screenshot.
+- xdg-desktop-portal clipboard/screenshot (needs a portal
+  service); wlroots-native data-control/screencopy are used.
 - Output hotplug/scale handling and per-output surfaces.
 - Decide: wlroots-only session support vs Aurora compositor.

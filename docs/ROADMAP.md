@@ -173,7 +173,9 @@ under Openbox on a real session is still outstanding.
   wayland-scanner) and layer-shell surfaces verified against sway
   headless 2026-12-04 (`docs/WAYLAND.md`); seat pointer/keyboard input with virtual-input
   injection and shared shell model (geometry/state/hit testing,
-  launcher surface) verified 2026-12-04; portals remain.
+  launcher surface) and clipboard/screenshot via
+  data-control/screencopy verified 2026-12-04; xdg portal service
+  path remains.
 - Explicitly supported compositor, or Wayland stays experimental:
   wlroots-based compositors only for the preview; Weston/cage/GNOME/
   KDE lack layer-shell, so Wayland remains experimental.

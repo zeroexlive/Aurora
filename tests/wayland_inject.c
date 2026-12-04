@@ -11,12 +11,14 @@
 #include <xkbcommon/xkbcommon.h>
 #include "wlr-virtual-pointer-unstable-v1-client-protocol.h"
 #include "virtual-keyboard-unstable-v1-client-protocol.h"
+#include "wlr-data-control-unstable-v1-client-protocol.h"
 
 struct app {
     struct wl_display *display;
     struct wl_seat *seat;
     struct zwlr_virtual_pointer_manager_v1 *pointer_manager;
     struct zwp_virtual_keyboard_manager_v1 *keyboard_manager;
+    struct zwlr_data_control_manager_v1 *data_manager;
 };
 static void global(void *data, struct wl_registry *r, uint32_t name,
                    const char *iface, uint32_t version) {
@@ -27,6 +29,9 @@ static void global(void *data, struct wl_registry *r, uint32_t name,
     else if (!strcmp(iface, zwlr_virtual_pointer_manager_v1_interface.name))
         a->pointer_manager = wl_registry_bind(
             r, name, &zwlr_virtual_pointer_manager_v1_interface, 1);
+    else if (!strcmp(iface, zwlr_data_control_manager_v1_interface.name))
+        a->data_manager = wl_registry_bind(
+            r, name, &zwlr_data_control_manager_v1_interface, 1);
     else if (!strcmp(iface, zwp_virtual_keyboard_manager_v1_interface.name))
         a->keyboard_manager = wl_registry_bind(
             r, name, &zwp_virtual_keyboard_manager_v1_interface, 1);
@@ -34,6 +39,19 @@ static void global(void *data, struct wl_registry *r, uint32_t name,
 static void global_remove(void *data, struct wl_registry *r, uint32_t name) {
     (void)data; (void)r; (void)name;
 }
+static void source_send(void *data, struct zwlr_data_control_source_v1 *source,
+                        const char *mime, int32_t fd) {
+    (void)data; (void)source; (void)mime;
+    const char *text = "aurora-clipboard-test\n";
+    ssize_t ignored = write(fd, text, strlen(text)); (void)ignored;
+    close(fd);
+}
+static void source_cancelled(void *data, struct zwlr_data_control_source_v1 *source) {
+    (void)data; zwlr_data_control_source_v1_destroy(source);
+}
+static const struct zwlr_data_control_source_v1_listener source_listener = {
+    .send = source_send, .cancelled = source_cancelled
+};
 static const struct wl_registry_listener registry_listener = {
     .global = global, .global_remove = global_remove
 };
@@ -50,6 +68,17 @@ int main(void) {
                 "seat=%d pointer=%d keyboard=%d\n",
                 !!a.seat, !!a.pointer_manager, !!a.keyboard_manager);
         return 1;
+    }
+    if (a.data_manager) {
+        struct zwlr_data_control_device_v1 *device =
+            zwlr_data_control_manager_v1_get_data_device(a.data_manager, a.seat);
+        struct zwlr_data_control_source_v1 *source =
+            zwlr_data_control_manager_v1_create_data_source(a.data_manager);
+        zwlr_data_control_source_v1_add_listener(source, &source_listener, NULL);
+        zwlr_data_control_source_v1_offer(source, "text/plain;charset=utf-8");
+        zwlr_data_control_device_v1_set_selection(device, source);
+        wl_display_roundtrip(a.display);
+        usleep(300000);
     }
     struct zwlr_virtual_pointer_v1 *pointer =
         zwlr_virtual_pointer_manager_v1_create_virtual_pointer(

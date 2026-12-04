@@ -33,7 +33,7 @@ if injector and os.path.exists(injector):
         print(out, err, file=sys.stderr)
         sys.exit(1)
     print(out.strip())
-    for needle in ("pointer enter dock", "pointer button", "dock slot 0", "launcher open", "keyboard key", "q pressed"):
+    for needle in ("pointer enter dock", "pointer button", "dock slot 0", "launcher open", "clipboard selection: aurora-clipboard-test", "keyboard key", "q pressed"):
         if needle not in out:
             print(f"missing {needle!r} in preview log", file=sys.stderr)
             sys.exit(1)
@@ -45,4 +45,16 @@ else:
     if proc.wait(timeout=5) != 0:
         print(proc.stderr.read().strip(), file=sys.stderr)
         sys.exit(1)
+import tempfile
+shot = os.path.join(tempfile.mkdtemp(), "shot.ppm")
+r = subprocess.run([preview, "--screenshot", shot], capture_output=True, text=True, timeout=15)
+print(r.stdout.strip())
+if r.returncode != 0 or not os.path.exists(shot) or os.path.getsize(shot) < 1000:
+    print(r.stderr.strip(), file=sys.stderr)
+    sys.exit(1)
+with open(shot, "rb") as f:
+    header = f.read(20)
+if not header.startswith(b"P6\n1280 800"):
+    print(f"bad screenshot header {header!r}", file=sys.stderr)
+    sys.exit(1)
 print("wayland preview ok")

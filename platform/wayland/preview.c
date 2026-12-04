@@ -17,11 +17,14 @@
 #include "shell_model.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
+#include "wlr-data-control-unstable-v1-client-protocol.h"
+#include "wlr-screencopy-unstable-v1-client-protocol.h"
 struct app;
 struct layer {struct app *app; struct wl_surface *surface; struct zwlr_layer_surface_v1 *role; unsigned kind,w,h,rendered_w,rendered_h; int configured,active;};
-struct app {struct wl_display *display; struct wl_registry *registry; struct wl_compositor *compositor; struct wl_shm *shm; struct zwlr_layer_shell_v1 *shell; struct xdg_wm_base *xdg; struct wl_seat *seat; struct wl_pointer *pointer; struct wl_keyboard *keyboard; uint32_t seat_caps; struct xkb_context *xkb; struct xkb_keymap *keymap; struct xkb_state *xkb_state; uint32_t shell_version,xdg_version; unsigned outputs; struct layer layers[SHELL_SURFACE_COUNT]; shell_state state; struct layer *pointer_layer; double pointer_x,pointer_y; int failed; unsigned pending; size_t bytes;};
+struct app {struct wl_display *display; struct wl_registry *registry; struct wl_compositor *compositor; struct wl_shm *shm; struct zwlr_layer_shell_v1 *shell; struct xdg_wm_base *xdg; struct wl_seat *seat; struct wl_pointer *pointer; struct wl_keyboard *keyboard; uint32_t seat_caps; struct xkb_context *xkb; struct xkb_keymap *keymap; struct xkb_state *xkb_state; uint32_t shell_version,xdg_version; unsigned outputs; struct wl_output *output; struct zwlr_data_control_manager_v1 *data_manager; struct zwlr_data_control_device_v1 *data_device; struct zwlr_data_control_source_v1 *data_source; struct zwlr_screencopy_manager_v1 *screencopy; struct layer layers[SHELL_SURFACE_COUNT]; shell_state state; struct layer *pointer_layer; double pointer_x,pointer_y; int failed; unsigned pending; size_t bytes;};
 static volatile sig_atomic_t stop;
 static int create_layer(struct app *a,unsigned kind);
+static void clipboard_set(struct app *a);
 static void destroy_layer(struct app *a,unsigned kind);
 static void on_signal(int sig){(void)sig;stop=1;}
 struct allocation {struct app *app; size_t bytes;};
@@ -136,6 +139,7 @@ static void keyboard_key(void *data,struct wl_keyboard *keyboard,uint32_t serial
  char name[64];xkb_keysym_get_name(sym,name,sizeof name);
  printf("keyboard key %u %s %s\n",key,name,state?"pressed":"released");fflush(stdout);
  if(state&&(sym==XKB_KEY_q||sym==XKB_KEY_Escape))stop=1;
+ if(state&&sym==XKB_KEY_c)clipboard_set(a);
 }
 static void keyboard_modifiers(void *data,struct wl_keyboard *keyboard,uint32_t serial,uint32_t depressed,uint32_t latched,uint32_t locked,uint32_t group){
  (void)keyboard;(void)serial;struct app *a=data;
@@ -160,6 +164,143 @@ static void seat_capabilities(void *data,struct wl_seat *seat,uint32_t caps){
 }
 static void seat_name(void *data,struct wl_seat *seat,const char *name){(void)data;(void)seat;(void)name;}
 static const struct wl_seat_listener seat_listener={.capabilities=seat_capabilities,.name=seat_name};
+
+/* Clipboard via wlr-data-control: works without surface focus,
+ * which is what a shell clipboard manager needs. The xdg portal
+ * clipboard path needs a portal service and is not used here. */
+struct offer_state { int has_text; };
+static void offer_mime(void *data,struct zwlr_data_control_offer_v1 *offer,const char *mime){
+ (void)offer;struct offer_state *o=data;
+ if(!strcmp(mime,"text/plain;charset=utf-8")||!strcmp(mime,"text/plain"))o->has_text=1;
+}
+static const struct zwlr_data_control_offer_v1_listener offer_listener={.offer=offer_mime};
+static void data_offer(void *data,struct zwlr_data_control_device_v1 *device,struct zwlr_data_control_offer_v1 *offer){
+ (void)data;(void)device;
+ struct offer_state *o=calloc(1,sizeof *o);
+ if(o)zwlr_data_control_offer_v1_add_listener(offer,&offer_listener,o);
+}
+static void read_selection(struct app *a,struct zwlr_data_control_offer_v1 *offer){
+ int fds[2];if(pipe(fds)<0)return;
+ zwlr_data_control_offer_v1_receive(offer,"text/plain;charset=utf-8",fds[1]);
+ wl_display_flush(a->display);
+ close(fds[1]);
+ char buf[256];size_t used=0;
+ struct pollfd pfd={.fd=fds[0],.events=POLLIN};
+ while(used<sizeof buf-1&&poll(&pfd,1,500)>0){
+  ssize_t n=read(fds[0],buf+used,sizeof buf-1-used);
+  if(n<=0)break;
+  used+=(size_t)n;
+ }
+ close(fds[0]);buf[used]=0;
+ while(used&&buf[used-1]=='\n')buf[--used]=0;
+ printf("clipboard selection: %s\n",buf);fflush(stdout);
+}
+static void data_selection(void *data,struct zwlr_data_control_device_v1 *device,struct zwlr_data_control_offer_v1 *offer){
+ struct app *a=data;(void)device;
+ if(!offer)return;
+ struct offer_state *o=zwlr_data_control_offer_v1_get_user_data(offer);
+ if(o&&o->has_text)read_selection(a,offer);
+ free(o);
+ zwlr_data_control_offer_v1_destroy(offer);
+}
+static void data_finished(void *data,struct zwlr_data_control_device_v1 *device){(void)data;(void)device;}
+static void data_primary_selection(void *data,struct zwlr_data_control_device_v1 *device,struct zwlr_data_control_offer_v1 *offer){
+ (void)data;(void)device;
+ if(offer){free(zwlr_data_control_offer_v1_get_user_data(offer));zwlr_data_control_offer_v1_destroy(offer);}
+}
+static const struct zwlr_data_control_device_v1_listener data_device_listener={
+ .data_offer=data_offer,.selection=data_selection,.finished=data_finished,
+ .primary_selection=data_primary_selection};
+static void source_send(void *data,struct zwlr_data_control_source_v1 *source,const char *mime,int32_t fd){
+ (void)data;(void)source;(void)mime;
+ const char *text="Aurora Wayland clipboard\n";
+ ssize_t ignored=write(fd,text,strlen(text));(void)ignored;
+ close(fd);
+}
+static void source_cancelled(void *data,struct zwlr_data_control_source_v1 *source){
+ struct app *a=data;
+ if(a->data_source==source)a->data_source=NULL;
+ zwlr_data_control_source_v1_destroy(source);
+}
+static const struct zwlr_data_control_source_v1_listener source_listener={
+ .send=source_send,.cancelled=source_cancelled};
+static void clipboard_set(struct app *a){
+ if(!a->data_manager||!a->data_device)return;
+ struct zwlr_data_control_source_v1 *source=
+  zwlr_data_control_manager_v1_create_data_source(a->data_manager);
+ if(!source)return;
+ zwlr_data_control_source_v1_add_listener(source,&source_listener,a);
+ zwlr_data_control_source_v1_offer(source,"text/plain;charset=utf-8");
+ zwlr_data_control_source_v1_offer(source,"text/plain");
+ zwlr_data_control_device_v1_set_selection(a->data_device,source);
+ a->data_source=source;
+ printf("clipboard set\n");fflush(stdout);
+}
+/* Screenshot via wlr-screencopy (portal screenshot needs a portal
+ * service; screencopy is the wlroots-native path). */
+struct capture { struct app *app; const char *path; uint32_t format,width,height,stride; struct wl_buffer *buffer; void *pixels; size_t len; int done,failed; };
+static void capture_buffer(void *data,struct zwlr_screencopy_frame_v1 *frame,uint32_t format,uint32_t width,uint32_t height,uint32_t stride){
+ struct capture *c=data;c->format=format;c->width=width;c->height=height;c->stride=stride;
+ c->len=(size_t)stride*height;
+ FILE *f=tmpfile();if(!f){c->failed=1;c->done=1;return;}
+ int fd=fileno(f);
+ if(ftruncate(fd,(off_t)c->len)){fclose(f);c->failed=1;c->done=1;return;}
+ c->pixels=mmap(NULL,c->len,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);
+ if(c->pixels==MAP_FAILED){fclose(f);c->failed=1;c->done=1;return;}
+ struct wl_shm_pool *pool=wl_shm_create_pool(c->app->shm,fd,(int32_t)c->len);
+ c->buffer=pool?wl_shm_pool_create_buffer(pool,0,(int32_t)width,(int32_t)height,(int32_t)stride,format):NULL;
+ if(pool)wl_shm_pool_destroy(pool);
+ fclose(f);
+ if(!c->buffer){c->failed=1;c->done=1;return;}
+ zwlr_screencopy_frame_v1_copy(frame,c->buffer);
+}
+static void capture_flags(void *data,struct zwlr_screencopy_frame_v1 *frame,uint32_t flags){(void)data;(void)frame;(void)flags;}
+static void capture_ready(void *data,struct zwlr_screencopy_frame_v1 *frame,uint32_t sec_hi,uint32_t sec_lo,uint32_t nsec){
+ (void)frame;(void)sec_hi;(void)sec_lo;(void)nsec;struct capture *c=data;
+ FILE *out=fopen(c->path,"wb");
+ if(!out){c->failed=1;c->done=1;return;}
+ fprintf(out,"P6\n%u %u\n255\n",c->width,c->height);
+ const unsigned char *px=c->pixels;
+ for(uint32_t y=0;y<c->height;y++)for(uint32_t x=0;x<c->width;x++){
+  const unsigned char *p=px+(size_t)y*c->stride+(size_t)x*4;
+  /* XRGB8888/ARGB8888 little-endian: B,G,R,X */
+  fputc(p[2],out);fputc(p[1],out);fputc(p[0],out);
+ }
+ fclose(out);
+ printf("screenshot %ux%u %s\n",c->width,c->height,c->path);fflush(stdout);
+ c->done=1;
+}
+static void capture_failed(void *data,struct zwlr_screencopy_frame_v1 *frame){
+ (void)frame;struct capture *c=data;c->failed=1;c->done=1;
+}
+static void capture_damage(void *data,struct zwlr_screencopy_frame_v1 *frame,uint32_t x,uint32_t y,uint32_t w,uint32_t h){
+ (void)data;(void)frame;(void)x;(void)y;(void)w;(void)h;
+}
+static void capture_dmabuf(void *data,struct zwlr_screencopy_frame_v1 *frame,uint32_t format,uint32_t width,uint32_t height){
+ (void)data;(void)frame;(void)format;(void)width;(void)height;
+}
+static void capture_buffer_done(void *data,struct zwlr_screencopy_frame_v1 *frame){(void)data;(void)frame;}
+static const struct zwlr_screencopy_frame_v1_listener capture_listener={
+ .buffer=capture_buffer,.flags=capture_flags,.ready=capture_ready,.failed=capture_failed,
+ .damage=capture_damage,.linux_dmabuf=capture_dmabuf,.buffer_done=capture_buffer_done};
+static int screenshot(struct app *a,const char *path){
+ if(!a->screencopy||!a->output||!a->shm){
+  fprintf(stderr,"screencopy unavailable screencopy=%d output=%d shm=%d\n",!!a->screencopy,!!a->output,!!a->shm);
+  return 1;
+ }
+ struct capture c={.app=a,.path=path};
+ struct zwlr_screencopy_frame_v1 *frame=
+  zwlr_screencopy_manager_v1_capture_output(a->screencopy,0,a->output);
+ if(!frame)return 1;
+ zwlr_screencopy_frame_v1_add_listener(frame,&capture_listener,&c);
+ while(!c.done){
+  if(wl_display_dispatch(a->display)<0){c.failed=1;break;}
+ }
+ zwlr_screencopy_frame_v1_destroy(frame);
+ if(c.buffer)wl_buffer_destroy(c.buffer);
+ if(c.pixels&&c.pixels!=MAP_FAILED)munmap(c.pixels,c.len);
+ return c.failed?1:0;
+}
 static void global(void *data,struct wl_registry *r,uint32_t name,const char *iface,uint32_t version){
  struct app *a=data;
  if(!strcmp(iface,wl_compositor_interface.name)&&!a->compositor)a->compositor=wl_registry_bind(r,name,&wl_compositor_interface,1);
@@ -167,7 +308,9 @@ static void global(void *data,struct wl_registry *r,uint32_t name,const char *if
  else if(!strcmp(iface,zwlr_layer_shell_v1_interface.name)&&!a->shell){a->shell_version=version<4?version:4;a->shell=wl_registry_bind(r,name,&zwlr_layer_shell_v1_interface,a->shell_version);}
  else if(!strcmp(iface,xdg_wm_base_interface.name)&&!a->xdg){a->xdg_version=version<6?version:6;a->xdg=wl_registry_bind(r,name,&xdg_wm_base_interface,a->xdg_version);xdg_wm_base_add_listener(a->xdg,&xdg_listener,a);}
  else if(!strcmp(iface,wl_seat_interface.name)&&!a->seat){a->seat=wl_registry_bind(r,name,&wl_seat_interface,version<5?version:5);wl_seat_add_listener(a->seat,&seat_listener,a);}
- else if(!strcmp(iface,wl_output_interface.name))a->outputs++;
+ else if(!strcmp(iface,wl_output_interface.name)){a->outputs++;if(!a->output)a->output=wl_registry_bind(r,name,&wl_output_interface,1);}
+ else if(!strcmp(iface,zwlr_data_control_manager_v1_interface.name)&&!a->data_manager)a->data_manager=wl_registry_bind(r,name,&zwlr_data_control_manager_v1_interface,version<2?version:2);
+ else if(!strcmp(iface,zwlr_screencopy_manager_v1_interface.name)&&!a->screencopy)a->screencopy=wl_registry_bind(r,name,&zwlr_screencopy_manager_v1_interface,version<3?version:3);
 }
 static void removed(void *data,struct wl_registry *r,uint32_t name){(void)data;(void)r;(void)name;}
 static const struct wl_registry_listener registry_listener={global,removed};
@@ -200,11 +343,18 @@ static int create_layer(struct app *a,unsigned kind){
  wl_surface_commit(l->surface);return 0;
 }
 int main(int argc,char **argv){
- int probe=argc==2&&!strcmp(argv[1],"--probe");if(argc!=1&&!probe){fprintf(stderr,"usage: aurora-wayland-preview [--probe]\n");return 2;}
+ int probe=argc==2&&!strcmp(argv[1],"--probe");
+ const char *shot=argc==3&&!strcmp(argv[1],"--screenshot")?argv[2]:NULL;
+ if(argc!=1&&!probe&&!shot){fprintf(stderr,"usage: aurora-wayland-preview [--probe|--screenshot file.ppm]\n");return 2;}
  struct app a={0};a.display=wl_display_connect(NULL);if(!a.display){fprintf(stderr,"No Wayland connection\n");return 1;}
  a.registry=wl_display_get_registry(a.display);if(!a.registry||wl_registry_add_listener(a.registry,&registry_listener,&a)<0||wl_display_roundtrip(a.display)<0)goto fail;
  if(!a.compositor||!a.shm||!a.shell){fprintf(stderr,"Required compositor, SHM or layer-shell global missing (compositor=%d shm=%d layer-shell=%d xdg=%d seat=%d outputs=%u); a wlroots-based compositor is required\n",!!a.compositor,!!a.shm,!!a.shell,!!a.xdg,!!a.seat,a.outputs);goto fail;}
- if(probe){printf("Wayland compositor, SHM and layer-shell available layer-shell-v%u xdg-wm-base-v%u seat=%d seat-caps=%u outputs=%u\n",a.shell_version,a.xdg_version,!!a.seat,a.seat_caps,a.outputs);wl_display_disconnect(a.display);return 0;}
+ if(probe){printf("Wayland compositor, SHM and layer-shell available layer-shell-v%u xdg-wm-base-v%u seat=%d seat-caps=%u outputs=%u clipboard=%d screencopy=%d\n",a.shell_version,a.xdg_version,!!a.seat,a.seat_caps,a.outputs,!!a.data_manager,!!a.screencopy);wl_display_disconnect(a.display);return 0;}
+ if(shot){int rc=screenshot(&a,shot);wl_display_disconnect(a.display);return rc;}
+ if(a.data_manager&&a.seat){
+  a.data_device=zwlr_data_control_manager_v1_get_data_device(a.data_manager,a.seat);
+  if(a.data_device)zwlr_data_control_device_v1_add_listener(a.data_device,&data_device_listener,&a);
+ }
  palette_apply(0x9853e7,false);signal(SIGINT,on_signal);signal(SIGTERM,on_signal);
  shell_state_init(&a.state);
  for(unsigned i=0;i<SHELL_SURFACE_LAUNCHER;i++)if(create_layer(&a,i)<0)goto fail;

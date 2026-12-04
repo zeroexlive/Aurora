@@ -261,7 +261,7 @@ if(AURORA_USE_WAYLAND AND PkgConfig_FOUND)
  if(WAYLAND_FOUND AND WAYLAND_SCANNER)
   set(AURORA_PROTOCOL_DIR ${CMAKE_CURRENT_BINARY_DIR}/protocols)
   set(AURORA_PROTOCOL_SOURCES)
-  foreach(proto wlr-layer-shell-unstable-v1 xdg-shell wlr-virtual-pointer-unstable-v1 virtual-keyboard-unstable-v1)
+  foreach(proto wlr-layer-shell-unstable-v1 xdg-shell wlr-virtual-pointer-unstable-v1 virtual-keyboard-unstable-v1 wlr-data-control-unstable-v1 wlr-screencopy-unstable-v1)
    add_custom_command(OUTPUT ${AURORA_PROTOCOL_DIR}/${proto}-client-protocol.h
      COMMAND ${CMAKE_COMMAND} -E make_directory ${AURORA_PROTOCOL_DIR}
      COMMAND ${WAYLAND_SCANNER} client-header ${CMAKE_CURRENT_SOURCE_DIR}/protocols/${proto}.xml ${AURORA_PROTOCOL_DIR}/${proto}-client-protocol.h
