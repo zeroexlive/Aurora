@@ -956,7 +956,11 @@ int main(void)
                     "Page Up/Down  Launcher pages",
                     "Backspace     Edit launcher search",
                     "Right-click   Pin / unpin dock apps",
-                    "aurora-ctl    mission, launcher, toggle",
+                    "Super+D       Launcher",
+                    "Super+E       Files",
+                    "Super+L       Lock screen",
+                    "Ctrl+Alt+T    Terminal",
+                    "Print         Screenshot",
                 };
                 XSetForeground(display, gc, text_color());
                 for (size_t i = 0;

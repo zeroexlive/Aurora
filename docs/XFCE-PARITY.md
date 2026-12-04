@@ -33,8 +33,8 @@ parity, P2 = goodies/polish, P3 = niche or later.
 | Status | Rows |
 | --- | ---: |
 | Done | 4 |
-| Partial | 126 |
-| Missing | 52 |
+| Partial | 128 |
+| Missing | 50 |
 | External dependency | 4 |
 | Total | 186 |
 
@@ -156,7 +156,7 @@ backed by xfconf.
 | Desktop settings | Partial | Wallpaper mode, widgets on/off | No wallpaper image, desktop icons, menu settings | P0: desktop page |
 | Display settings | Partial | Output/DPI/scale report, screen blank minutes | No resolution, refresh, rotation, arrangement, mirroring apply | P0: RandR configuration with revert |
 | Input settings | Partial | Pointer speed, key repeat applied via Xlib | No touchpad, acceleration profile, button mapping, tablet | P1: libinput/XInput settings |
-| Keyboard shortcuts | Missing | Keys page is a reference list | No editable global shortcuts, no conflict detection | P0: shortcut daemon and editor |
+| Keyboard shortcuts | Partial | Default global shortcuts grabbed by shell, listed in Settings Keys | No editor/conflict detection | P1: editor |
 | Network settings | Partial | Network page shows interfaces/state; controls toggle Wi-Fi | No connection editor, VPN, hotspot, proxy | P1: NetworkManager editor integration |
 | Audio settings | Partial | Audio page lists devices; controls volume/mute | No device/profile selection, per-app volume, mic test | P1: PulseAudio/PipeWire device UI |
 | Power settings | Partial | Screen blank, idle suspend, battery warnings | No lid, AC/battery profiles, sleep button, critical action | P1: full power page |
@@ -261,7 +261,7 @@ and shortcuts, Mouse/Touchpad, Accessibility settings.
 | Night light and color profiles | Missing | None | No blue-light filter, ICC, gamma, calibration | P2: night light |
 | Keyboard layout | Partial | Settings Input layout picker (us/ir/de/fr/es/ru/ara/tr) applied via setxkbmap at startup/reload | No indicator, variants, compose, multi-layout switching | P1: indicator |
 | Key repeat | Partial | Key repeat on/off setting | No delay/rate sliders | P2: repeat sliders |
-| Global shortcuts | Missing | IPC focus commands for WM bindings | No shortcut daemon, editor, or default keymap | P0: shortcut system |
+| Global shortcuts | Partial | Super+D/E/L, Ctrl+Alt+T, Print via XGrabKey | Fixed set, Wayland none | P1: editor |
 | Mouse and touchpad | Partial | Pointer speed slow/normal/fast | No acceleration, natural scroll, tap-to-click, disable while typing | P1: touchpad settings |
 | Tablet, touch, gestures | Missing | Wayland pointer/keyboard only | No touch, stylus, gestures, on-screen keyboard | P2: touch and OSK |
 | Screen reader and AT-SPI | Missing | `docs/ACCESSIBILITY.md` inventory | Shell exposes no accessibility tree | P1: AT-SPI for shell surfaces |
