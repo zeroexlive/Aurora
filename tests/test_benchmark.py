@@ -66,4 +66,16 @@ assert workload["name"] == "mixed"
 assert workload["operations"]["median"] == 13
 assert workload["latency_ms"]["median"] == 3.0
 
+totals = benchmark.session_totals({
+    "core": {"cpu_percent_one_core": 0.5, "rss_kib": 100,
+             "pss_kib": 90, "uss_kib": 80},
+    "xvfb": {"cpu_percent_one_core": 9.0, "rss_kib": 999,
+             "pss_kib": 999, "uss_kib": 999},
+    "aurora-files": {"cpu_percent_one_core": 0.25, "rss_kib": 50,
+                     "pss_kib": 40, "uss_kib": 30},
+})
+assert totals["cpu_percent_one_core"] == 0.75
+assert totals["pss_kib"] == 130
+assert totals["processes"] == ["aurora-files", "core"]
+
 print("benchmark harness tests passed")

@@ -1,0 +1,1064 @@
+{
+  "schema_version": 4,
+  "environment": {
+    "generated_at": "2026-12-04T07:10:03.813947+00:00",
+    "host": {
+      "system": "Linux",
+      "kernel": "7.0.0-44-generic",
+      "machine": "x86_64",
+      "cpu_model": "AMD EPYC 9D25 126-Core Processor",
+      "logical_cpus": 4,
+      "memory_total_kib": 8124612,
+      "python": "3.12.3"
+    },
+    "build": {
+      "directory_name": "build-x11",
+      "aurora_native_bytes": 177480,
+      "aurora_ctl_bytes": 17472,
+      "cmake_cache": {
+        "AURORA_USE_CUI": "OFF",
+        "AURORA_USE_JPEG": "ON",
+        "AURORA_USE_WAYLAND": "OFF",
+        "CMAKE_BUILD_TYPE": "MinSizeRel",
+        "CMAKE_C_COMPILER": "/usr/bin/cc"
+      },
+      "git": {
+        "commit": "39e3fa1b3fc2268dc278e03fcccf12e2242d1375",
+        "dirty": true
+      }
+    },
+    "scope": {
+      "core_only": false,
+      "display_server": "Xvfb",
+      "window_manager": "aurora-test-wm",
+      "full_session": true,
+      "session_processes": [
+        "aurora-native",
+        "aurora-test-wm",
+        "dbus-daemon",
+        "aurora-files",
+        "aurora-settings-app",
+        "aurora-clipboard-gui"
+      ]
+    }
+  },
+  "methodology": {
+    "runs_per_resolution": 3,
+    "resolutions": [
+      "1920x1080"
+    ],
+    "profiles": [
+      "balanced"
+    ],
+    "idle_sample_seconds_per_profile": 20.0,
+    "sample_seconds_per_profile": 20.0,
+    "workload": "idle",
+    "workload_operations_per_profile": 0,
+    "workload_seconds_per_profile": 20.0,
+    "memory_sample_seconds": 0,
+    "workload_definition": "operations spread evenly across the sample; IPC latency is the synchronous command round trip; window-churn latency is test-client launch to mapped-window banner, then client termination; files copies a 100-file/6.4MiB fixture tree through production fileops per operation; notifications sends Notify calls on a private session bus",
+    "settle_seconds_after_profile_change": 0.5,
+    "startup_definition": "process launch to first successful direct IPC ping",
+    "cpu_definition": "utime+stime delta; 100% is one logical CPU",
+    "memory_definition": "end-of-sample /proc smaps_rollup RSS/PSS/USS when available",
+    "context_switch_definition": "voluntary/involuntary context-switch delta per second; a wakeup proxy, not an exact wakeup count",
+    "ipc_ping_definition": "direct Unix-socket connect/send/reply round trip after the idle sample",
+    "isolation": "fresh temporary HOME, XDG config/cache/data/runtime, no inherited session D-Bus address",
+    "session_definition": "shell --desktop plus minimal EWMH test WM, private dbus-daemon session bus, and Files/Settings/Clipboard GUI apps; per-process breakdown plus session total excluding Xvfb"
+  },
+  "limitations": [
+    "Xvfb software display; not physical GPU or monitor timing",
+    "full-session stack with test-WM stand-in; not a display-manager login, Openbox, NetworkManager, audio services or a compositor",
+    "minimal test WM is not Openbox or another production WM",
+    "shared-host CPU noise can affect startup and ping latency"
+  ],
+  "summary": {
+    "1920x1080": {
+      "startup_ms": {
+        "count": 3,
+        "median": 322.603,
+        "min": 304.496,
+        "max": 339.611
+      },
+      "profiles": {
+        "balanced": {
+          "processes": {
+            "aurora-clipboard-gui": {
+              "cpu_percent_one_core": {
+                "count": 3,
+                "median": 0.0,
+                "min": 0.0,
+                "max": 0.0
+              },
+              "rss_kib": {
+                "count": 3,
+                "median": 2704,
+                "min": 2700,
+                "max": 2780
+              },
+              "pss_kib": {
+                "count": 3,
+                "median": 588,
+                "min": 586,
+                "max": 594
+              },
+              "uss_kib": {
+                "count": 3,
+                "median": 248,
+                "min": 248,
+                "max": 252
+              },
+              "rss_kib_delta": {
+                "count": 3,
+                "median": 0,
+                "min": 0,
+                "max": 0
+              },
+              "pss_kib_delta": {
+                "count": 3,
+                "median": 0,
+                "min": 0,
+                "max": 0
+              },
+              "uss_kib_delta": {
+                "count": 3,
+                "median": 0,
+                "min": 0,
+                "max": 0
+              },
+              "voluntary_context_switches_per_second": {
+                "count": 3,
+                "median": 0.0,
+                "min": 0.0,
+                "max": 0.0
+              },
+              "involuntary_context_switches_per_second": {
+                "count": 3,
+                "median": 0.0,
+                "min": 0.0,
+                "max": 0.0
+              }
+            },
+            "aurora-files": {
+              "cpu_percent_one_core": {
+                "count": 3,
+                "median": 0.0,
+                "min": 0.0,
+                "max": 0.0
+              },
+              "rss_kib": {
+                "count": 3,
+                "median": 3612,
+                "min": 3452,
+                "max": 3636
+              },
+              "pss_kib": {
+                "count": 3,
+                "median": 907,
+                "min": 894,
+                "max": 912
+              },
+              "uss_kib": {
+                "count": 3,
+                "median": 392,
+                "min": 392,
+                "max": 400
+              },
+              "rss_kib_delta": {
+                "count": 3,
+                "median": 0,
+                "min": 0,
+                "max": 0
+              },
+              "pss_kib_delta": {
+                "count": 3,
+                "median": 0,
+                "min": 0,
+                "max": 0
+              },
+              "uss_kib_delta": {
+                "count": 3,
+                "median": 0,
+                "min": 0,
+                "max": 0
+              },
+              "voluntary_context_switches_per_second": {
+                "count": 3,
+                "median": 0.0,
+                "min": 0.0,
+                "max": 0.0
+              },
+              "involuntary_context_switches_per_second": {
+                "count": 3,
+                "median": 0.0,
+                "min": 0.0,
+                "max": 0.0
+              }
+            },
+            "aurora-settings-app": {
+              "cpu_percent_one_core": {
+                "count": 3,
+                "median": 0.0,
+                "min": 0.0,
+                "max": 0.0
+              },
+              "rss_kib": {
+                "count": 3,
+                "median": 2940,
+                "min": 2908,
+                "max": 2980
+              },
+              "pss_kib": {
+                "count": 3,
+                "median": 643,
+                "min": 630,
+                "max": 664
+              },
+              "uss_kib": {
+                "count": 3,
+                "median": 264,
+                "min": 264,
+                "max": 268
+              },
+              "rss_kib_delta": {
+                "count": 3,
+                "median": 0,
+                "min": 0,
+                "max": 0
+              },
+              "pss_kib_delta": {
+                "count": 3,
+                "median": 0,
+                "min": 0,
+                "max": 0
+              },
+              "uss_kib_delta": {
+                "count": 3,
+                "median": 0,
+                "min": 0,
+                "max": 0
+              },
+              "voluntary_context_switches_per_second": {
+                "count": 3,
+                "median": 0.0,
+                "min": 0.0,
+                "max": 0.0
+              },
+              "involuntary_context_switches_per_second": {
+                "count": 3,
+                "median": 0.0,
+                "min": 0.0,
+                "max": 0.0
+              }
+            },
+            "core": {
+              "cpu_percent_one_core": {
+                "count": 3,
+                "median": 0.1,
+                "min": 0.0,
+                "max": 0.1
+              },
+              "rss_kib": {
+                "count": 3,
+                "median": 15500,
+                "min": 15468,
+                "max": 15512
+              },
+              "pss_kib": {
+                "count": 3,
+                "median": 12380,
+                "min": 12374,
+                "max": 12438
+              },
+              "uss_kib": {
+                "count": 3,
+                "median": 11636,
+                "min": 11616,
+                "max": 11700
+              },
+              "rss_kib_delta": {
+                "count": 3,
+                "median": 0,
+                "min": -44,
+                "max": 0
+              },
+              "pss_kib_delta": {
+                "count": 3,
+                "median": 0,
+                "min": -44,
+                "max": 0
+              },
+              "uss_kib_delta": {
+                "count": 3,
+                "median": 0,
+                "min": -44,
+                "max": 0
+              },
+              "voluntary_context_switches_per_second": {
+                "count": 3,
+                "median": 2.8,
+                "min": 2.45,
+                "max": 2.8
+              },
+              "involuntary_context_switches_per_second": {
+                "count": 3,
+                "median": 0.0,
+                "min": 0.0,
+                "max": 0.05
+              }
+            },
+            "dbus_daemon": {
+              "cpu_percent_one_core": {
+                "count": 3,
+                "median": 0.0,
+                "min": 0.0,
+                "max": 0.0
+              },
+              "rss_kib": {
+                "count": 3,
+                "median": 4340,
+                "min": 4232,
+                "max": 4420
+              },
+              "pss_kib": {
+                "count": 3,
+                "median": 1996,
+                "min": 1993,
+                "max": 2010
+              },
+              "uss_kib": {
+                "count": 3,
+                "median": 1264,
+                "min": 1200,
+                "max": 1264
+              },
+              "rss_kib_delta": {
+                "count": 3,
+                "median": 0,
+                "min": -4,
+                "max": 0
+              },
+              "pss_kib_delta": {
+                "count": 3,
+                "median": 0,
+                "min": -4,
+                "max": 0
+              },
+              "uss_kib_delta": {
+                "count": 3,
+                "median": 0,
+                "min": -4,
+                "max": 0
+              },
+              "voluntary_context_switches_per_second": {
+                "count": 3,
+                "median": 0.0,
+                "min": 0.0,
+                "max": 0.0
+              },
+              "involuntary_context_switches_per_second": {
+                "count": 3,
+                "median": 0.0,
+                "min": 0.0,
+                "max": 0.0
+              }
+            },
+            "test_wm": {
+              "cpu_percent_one_core": {
+                "count": 3,
+                "median": 0.0,
+                "min": 0.0,
+                "max": 0.0
+              },
+              "rss_kib": {
+                "count": 3,
+                "median": 2700,
+                "min": 2632,
+                "max": 2700
+              },
+              "pss_kib": {
+                "count": 3,
+                "median": 614,
+                "min": 599,
+                "max": 615
+              },
+              "uss_kib": {
+                "count": 3,
+                "median": 264,
+                "min": 260,
+                "max": 264
+              },
+              "rss_kib_delta": {
+                "count": 3,
+                "median": 0,
+                "min": 0,
+                "max": 0
+              },
+              "pss_kib_delta": {
+                "count": 3,
+                "median": 0,
+                "min": 0,
+                "max": 0
+              },
+              "uss_kib_delta": {
+                "count": 3,
+                "median": 0,
+                "min": 0,
+                "max": 0
+              },
+              "voluntary_context_switches_per_second": {
+                "count": 3,
+                "median": 0.0,
+                "min": 0.0,
+                "max": 0.0
+              },
+              "involuntary_context_switches_per_second": {
+                "count": 3,
+                "median": 0.0,
+                "min": 0.0,
+                "max": 0.0
+              }
+            },
+            "xvfb": {
+              "cpu_percent_one_core": {
+                "count": 3,
+                "median": 0.05,
+                "min": 0.0,
+                "max": 0.05
+              },
+              "rss_kib": {
+                "count": 3,
+                "median": 28068,
+                "min": 27380,
+                "max": 28300
+              },
+              "pss_kib": {
+                "count": 3,
+                "median": 24977,
+                "min": 24258,
+                "max": 25034
+              },
+              "uss_kib": {
+                "count": 3,
+                "median": 23916,
+                "min": 23228,
+                "max": 23960
+              },
+              "rss_kib_delta": {
+                "count": 3,
+                "median": 0,
+                "min": -780,
+                "max": 0
+              },
+              "pss_kib_delta": {
+                "count": 3,
+                "median": 0,
+                "min": -780,
+                "max": 0
+              },
+              "uss_kib_delta": {
+                "count": 3,
+                "median": 0,
+                "min": -780,
+                "max": 0
+              },
+              "voluntary_context_switches_per_second": {
+                "count": 3,
+                "median": 1.8,
+                "min": 1.75,
+                "max": 1.85
+              },
+              "involuntary_context_switches_per_second": {
+                "count": 3,
+                "median": 0.0,
+                "min": 0.0,
+                "max": 0.05
+              }
+            }
+          },
+          "session_total_excluding_xvfb": {
+            "cpu_percent_one_core": {
+              "count": 3,
+              "median": 0.1,
+              "min": 0.0,
+              "max": 0.1
+            },
+            "rss_kib": {
+              "count": 3,
+              "median": 31760,
+              "min": 31576,
+              "max": 31880
+            },
+            "pss_kib": {
+              "count": 3,
+              "median": 17147,
+              "min": 17105,
+              "max": 17185
+            },
+            "uss_kib": {
+              "count": 3,
+              "median": 14068,
+              "min": 13988,
+              "max": 14140
+            }
+          },
+          "workload": {
+            "name": "idle",
+            "operations": {
+              "count": 3,
+              "median": 0,
+              "min": 0,
+              "max": 0
+            },
+            "latency_ms": {
+              "count": 0,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "memory_series_summary": {
+            "samples": null,
+            "peak_rss_kib": null,
+            "peak_pss_kib": null,
+            "final_rss_kib": null,
+            "final_pss_kib": null
+          },
+          "ipc_ping_ms": {
+            "count": 150,
+            "median": 0.031,
+            "p95": 0.06,
+            "max": 0.319
+          }
+        }
+      }
+    }
+  },
+  "runs": [
+    {
+      "resolution": "1920x1080",
+      "startup_ms": 322.603,
+      "status": "OK version=0.20 backend=x11 renderer=xlib profile=balanced workspace=0 popup=closed surfaces=on wallpaper=fill launcher=closed widgets=on dnd=off theme=dark accent=auto motion=on pins=0 sni=0 outputs=1 panels=1 primary=1920x1080+0+0 dpi=0 scale=100",
+      "profiles": [
+        {
+          "profile": "balanced",
+          "sample_seconds": 20.0,
+          "processes": {
+            "core": {
+              "cpu_percent_one_core": 0.1,
+              "rss_kib": 15500,
+              "pss_kib": 12438,
+              "uss_kib": 11700,
+              "rss_kib_delta": 0,
+              "pss_kib_delta": 0,
+              "uss_kib_delta": 0,
+              "voluntary_context_switches_per_second": 2.8,
+              "involuntary_context_switches_per_second": 0.0
+            },
+            "xvfb": {
+              "cpu_percent_one_core": 0.05,
+              "rss_kib": 28068,
+              "pss_kib": 24977,
+              "uss_kib": 23960,
+              "rss_kib_delta": 0,
+              "pss_kib_delta": 0,
+              "uss_kib_delta": 0,
+              "voluntary_context_switches_per_second": 1.8,
+              "involuntary_context_switches_per_second": 0.0
+            },
+            "test_wm": {
+              "cpu_percent_one_core": 0.0,
+              "rss_kib": 2632,
+              "pss_kib": 599,
+              "uss_kib": 264,
+              "rss_kib_delta": 0,
+              "pss_kib_delta": 0,
+              "uss_kib_delta": 0,
+              "voluntary_context_switches_per_second": 0.0,
+              "involuntary_context_switches_per_second": 0.0
+            },
+            "dbus_daemon": {
+              "cpu_percent_one_core": 0.0,
+              "rss_kib": 4232,
+              "pss_kib": 1996,
+              "uss_kib": 1264,
+              "rss_kib_delta": 0,
+              "pss_kib_delta": 0,
+              "uss_kib_delta": 0,
+              "voluntary_context_switches_per_second": 0.0,
+              "involuntary_context_switches_per_second": 0.0
+            },
+            "aurora-files": {
+              "cpu_percent_one_core": 0.0,
+              "rss_kib": 3452,
+              "pss_kib": 894,
+              "uss_kib": 400,
+              "rss_kib_delta": 0,
+              "pss_kib_delta": 0,
+              "uss_kib_delta": 0,
+              "voluntary_context_switches_per_second": 0.0,
+              "involuntary_context_switches_per_second": 0.0
+            },
+            "aurora-settings-app": {
+              "cpu_percent_one_core": 0.0,
+              "rss_kib": 2980,
+              "pss_kib": 664,
+              "uss_kib": 264,
+              "rss_kib_delta": 0,
+              "pss_kib_delta": 0,
+              "uss_kib_delta": 0,
+              "voluntary_context_switches_per_second": 0.0,
+              "involuntary_context_switches_per_second": 0.0
+            },
+            "aurora-clipboard-gui": {
+              "cpu_percent_one_core": 0.0,
+              "rss_kib": 2780,
+              "pss_kib": 594,
+              "uss_kib": 248,
+              "rss_kib_delta": 0,
+              "pss_kib_delta": 0,
+              "uss_kib_delta": 0,
+              "voluntary_context_switches_per_second": 0.0,
+              "involuntary_context_switches_per_second": 0.0
+            }
+          },
+          "session_total_excluding_xvfb": {
+            "cpu_percent_one_core": 0.1,
+            "rss_kib": 31576,
+            "pss_kib": 17185,
+            "uss_kib": 14140,
+            "processes": [
+              "aurora-clipboard-gui",
+              "aurora-files",
+              "aurora-settings-app",
+              "core",
+              "dbus_daemon",
+              "test_wm"
+            ]
+          },
+          "workload": {
+            "name": "idle",
+            "operations": 0,
+            "latency_ms": {
+              "samples": [],
+              "count": 0,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "memory_series": [],
+          "memory_series_summary": null,
+          "ipc_ping_ms": {
+            "samples": [
+              0.319,
+              0.106,
+              0.06,
+              0.046,
+              0.107,
+              0.043,
+              0.043,
+              0.043,
+              0.041,
+              0.042,
+              0.043,
+              0.041,
+              0.039,
+              0.042,
+              0.041,
+              0.041,
+              0.042,
+              0.051,
+              0.041,
+              0.041,
+              0.042,
+              0.053,
+              0.041,
+              0.041,
+              0.041,
+              0.04,
+              0.04,
+              0.039,
+              0.04,
+              0.151,
+              0.052,
+              0.038,
+              0.047,
+              0.036,
+              0.035,
+              0.034,
+              0.034,
+              0.036,
+              0.047,
+              0.036,
+              0.035,
+              0.035,
+              0.035,
+              0.055,
+              0.035,
+              0.035,
+              0.034,
+              0.034,
+              0.035,
+              0.035
+            ],
+            "count": 50,
+            "median": 0.041,
+            "p95": 0.107,
+            "max": 0.319
+          }
+        }
+      ]
+    },
+    {
+      "resolution": "1920x1080",
+      "startup_ms": 304.496,
+      "status": "OK version=0.20 backend=x11 renderer=xlib profile=balanced workspace=0 popup=closed surfaces=on wallpaper=fill launcher=closed widgets=on dnd=off theme=dark accent=auto motion=on pins=0 sni=0 outputs=1 panels=1 primary=1920x1080+0+0 dpi=0 scale=100",
+      "profiles": [
+        {
+          "profile": "balanced",
+          "sample_seconds": 20.0,
+          "processes": {
+            "core": {
+              "cpu_percent_one_core": 0.0,
+              "rss_kib": 15468,
+              "pss_kib": 12380,
+              "uss_kib": 11636,
+              "rss_kib_delta": -44,
+              "pss_kib_delta": -44,
+              "uss_kib_delta": -44,
+              "voluntary_context_switches_per_second": 2.45,
+              "involuntary_context_switches_per_second": 0.0
+            },
+            "xvfb": {
+              "cpu_percent_one_core": 0.05,
+              "rss_kib": 27380,
+              "pss_kib": 24258,
+              "uss_kib": 23228,
+              "rss_kib_delta": -780,
+              "pss_kib_delta": -780,
+              "uss_kib_delta": -780,
+              "voluntary_context_switches_per_second": 1.85,
+              "involuntary_context_switches_per_second": 0.0
+            },
+            "test_wm": {
+              "cpu_percent_one_core": 0.0,
+              "rss_kib": 2700,
+              "pss_kib": 614,
+              "uss_kib": 260,
+              "rss_kib_delta": 0,
+              "pss_kib_delta": 0,
+              "uss_kib_delta": 0,
+              "voluntary_context_switches_per_second": 0.0,
+              "involuntary_context_switches_per_second": 0.0
+            },
+            "dbus_daemon": {
+              "cpu_percent_one_core": 0.0,
+              "rss_kib": 4340,
+              "pss_kib": 2010,
+              "uss_kib": 1264,
+              "rss_kib_delta": -4,
+              "pss_kib_delta": -4,
+              "uss_kib_delta": -4,
+              "voluntary_context_switches_per_second": 0.0,
+              "involuntary_context_switches_per_second": 0.0
+            },
+            "aurora-files": {
+              "cpu_percent_one_core": 0.0,
+              "rss_kib": 3612,
+              "pss_kib": 912,
+              "uss_kib": 392,
+              "rss_kib_delta": 0,
+              "pss_kib_delta": 0,
+              "uss_kib_delta": 0,
+              "voluntary_context_switches_per_second": 0.0,
+              "involuntary_context_switches_per_second": 0.0
+            },
+            "aurora-settings-app": {
+              "cpu_percent_one_core": 0.0,
+              "rss_kib": 2940,
+              "pss_kib": 643,
+              "uss_kib": 268,
+              "rss_kib_delta": 0,
+              "pss_kib_delta": 0,
+              "uss_kib_delta": 0,
+              "voluntary_context_switches_per_second": 0.0,
+              "involuntary_context_switches_per_second": 0.0
+            },
+            "aurora-clipboard-gui": {
+              "cpu_percent_one_core": 0.0,
+              "rss_kib": 2700,
+              "pss_kib": 588,
+              "uss_kib": 248,
+              "rss_kib_delta": 0,
+              "pss_kib_delta": 0,
+              "uss_kib_delta": 0,
+              "voluntary_context_switches_per_second": 0.0,
+              "involuntary_context_switches_per_second": 0.0
+            }
+          },
+          "session_total_excluding_xvfb": {
+            "cpu_percent_one_core": 0.0,
+            "rss_kib": 31760,
+            "pss_kib": 17147,
+            "uss_kib": 14068,
+            "processes": [
+              "aurora-clipboard-gui",
+              "aurora-files",
+              "aurora-settings-app",
+              "core",
+              "dbus_daemon",
+              "test_wm"
+            ]
+          },
+          "workload": {
+            "name": "idle",
+            "operations": 0,
+            "latency_ms": {
+              "samples": [],
+              "count": 0,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "memory_series": [],
+          "memory_series_summary": null,
+          "ipc_ping_ms": {
+            "samples": [
+              0.144,
+              0.049,
+              0.04,
+              0.031,
+              0.03,
+              0.031,
+              0.03,
+              0.031,
+              0.03,
+              0.043,
+              0.031,
+              0.03,
+              0.03,
+              0.03,
+              0.056,
+              0.032,
+              0.03,
+              0.029,
+              0.03,
+              0.029,
+              0.03,
+              0.03,
+              0.029,
+              0.029,
+              0.029,
+              0.029,
+              0.029,
+              0.029,
+              0.042,
+              0.03,
+              0.029,
+              0.029,
+              0.03,
+              0.03,
+              0.029,
+              0.029,
+              0.029,
+              0.029,
+              0.03,
+              0.029,
+              0.046,
+              0.031,
+              0.029,
+              0.038,
+              0.03,
+              0.051,
+              0.031,
+              0.03,
+              0.03,
+              0.03
+            ],
+            "count": 50,
+            "median": 0.03,
+            "p95": 0.051,
+            "max": 0.144
+          }
+        }
+      ]
+    },
+    {
+      "resolution": "1920x1080",
+      "startup_ms": 339.611,
+      "status": "OK version=0.20 backend=x11 renderer=xlib profile=balanced workspace=0 popup=closed surfaces=on wallpaper=fill launcher=closed widgets=on dnd=off theme=dark accent=auto motion=on pins=0 sni=0 outputs=1 panels=1 primary=1920x1080+0+0 dpi=0 scale=100",
+      "profiles": [
+        {
+          "profile": "balanced",
+          "sample_seconds": 20.0,
+          "processes": {
+            "core": {
+              "cpu_percent_one_core": 0.1,
+              "rss_kib": 15512,
+              "pss_kib": 12374,
+              "uss_kib": 11616,
+              "rss_kib_delta": 0,
+              "pss_kib_delta": 0,
+              "uss_kib_delta": 0,
+              "voluntary_context_switches_per_second": 2.8,
+              "involuntary_context_switches_per_second": 0.05
+            },
+            "xvfb": {
+              "cpu_percent_one_core": 0.0,
+              "rss_kib": 28300,
+              "pss_kib": 25034,
+              "uss_kib": 23916,
+              "rss_kib_delta": 0,
+              "pss_kib_delta": 0,
+              "uss_kib_delta": 0,
+              "voluntary_context_switches_per_second": 1.75,
+              "involuntary_context_switches_per_second": 0.05
+            },
+            "test_wm": {
+              "cpu_percent_one_core": 0.0,
+              "rss_kib": 2700,
+              "pss_kib": 615,
+              "uss_kib": 264,
+              "rss_kib_delta": 0,
+              "pss_kib_delta": 0,
+              "uss_kib_delta": 0,
+              "voluntary_context_switches_per_second": 0.0,
+              "involuntary_context_switches_per_second": 0.0
+            },
+            "dbus_daemon": {
+              "cpu_percent_one_core": 0.0,
+              "rss_kib": 4420,
+              "pss_kib": 1993,
+              "uss_kib": 1200,
+              "rss_kib_delta": 0,
+              "pss_kib_delta": 0,
+              "uss_kib_delta": 0,
+              "voluntary_context_switches_per_second": 0.0,
+              "involuntary_context_switches_per_second": 0.0
+            },
+            "aurora-files": {
+              "cpu_percent_one_core": 0.0,
+              "rss_kib": 3636,
+              "pss_kib": 907,
+              "uss_kib": 392,
+              "rss_kib_delta": 0,
+              "pss_kib_delta": 0,
+              "uss_kib_delta": 0,
+              "voluntary_context_switches_per_second": 0.0,
+              "involuntary_context_switches_per_second": 0.0
+            },
+            "aurora-settings-app": {
+              "cpu_percent_one_core": 0.0,
+              "rss_kib": 2908,
+              "pss_kib": 630,
+              "uss_kib": 264,
+              "rss_kib_delta": 0,
+              "pss_kib_delta": 0,
+              "uss_kib_delta": 0,
+              "voluntary_context_switches_per_second": 0.0,
+              "involuntary_context_switches_per_second": 0.0
+            },
+            "aurora-clipboard-gui": {
+              "cpu_percent_one_core": 0.0,
+              "rss_kib": 2704,
+              "pss_kib": 586,
+              "uss_kib": 252,
+              "rss_kib_delta": 0,
+              "pss_kib_delta": 0,
+              "uss_kib_delta": 0,
+              "voluntary_context_switches_per_second": 0.0,
+              "involuntary_context_switches_per_second": 0.0
+            }
+          },
+          "session_total_excluding_xvfb": {
+            "cpu_percent_one_core": 0.1,
+            "rss_kib": 31880,
+            "pss_kib": 17105,
+            "uss_kib": 13988,
+            "processes": [
+              "aurora-clipboard-gui",
+              "aurora-files",
+              "aurora-settings-app",
+              "core",
+              "dbus_daemon",
+              "test_wm"
+            ]
+          },
+          "workload": {
+            "name": "idle",
+            "operations": 0,
+            "latency_ms": {
+              "samples": [],
+              "count": 0,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "memory_series": [],
+          "memory_series_summary": null,
+          "ipc_ping_ms": {
+            "samples": [
+              0.279,
+              0.072,
+              0.044,
+              0.034,
+              0.032,
+              0.031,
+              0.031,
+              0.031,
+              0.03,
+              0.031,
+              0.03,
+              0.03,
+              0.031,
+              0.032,
+              0.057,
+              0.036,
+              0.031,
+              0.031,
+              0.031,
+              0.03,
+              0.031,
+              0.03,
+              0.03,
+              0.03,
+              0.03,
+              0.029,
+              0.029,
+              0.03,
+              0.045,
+              0.031,
+              0.03,
+              0.03,
+              0.03,
+              0.031,
+              0.03,
+              0.029,
+              0.029,
+              0.029,
+              0.03,
+              0.03,
+              0.03,
+              0.03,
+              0.031,
+              0.03,
+              0.03,
+              0.052,
+              0.03,
+              0.029,
+              0.029,
+              0.029
+            ],
+            "count": 50,
+            "median": 0.03,
+            "p95": 0.057,
+            "max": 0.279
+          }
+        }
+      ]
+    }
+  ]
+}

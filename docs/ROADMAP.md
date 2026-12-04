@@ -157,8 +157,10 @@ under Openbox on a real session is still outstanding.
 - Repeatable performance measurement with methodology recorded:
   benchmark harness, Xlib/CUI Xvfb baselines, 60-second idle, mixed
   workload, window-churn, soak, Files and notification measurements
-  added 2026-12-04 (`docs/PERFORMANCE.md`); full-session and ARM
-  measurements remain.
+  added 2026-12-04 (`docs/PERFORMANCE.md`); full-session-stack
+  idle/mixed breakdown (shell, test-WM stand-in, D-Bus bus, Files/
+  Settings/Clipboard apps) added 2026-12-04; real Openbox login
+  session and ARM measurements remain.
 
 ## 0.26 — Wayland integration
 

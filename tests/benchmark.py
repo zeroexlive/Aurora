@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Repeatable Aurora core benchmark in isolated Xvfb.
+"""Repeatable Aurora benchmark in isolated Xvfb.
 
-This measures the aurora-native process only. Xvfb and the optional
-minimal test WM are reported separately and are not a full desktop
-session. CPU percentages use one logical CPU as 100%.
+Default mode measures the aurora-native core process, with Xvfb and
+the optional minimal test WM reported separately. --session adds a
+private D-Bus session bus and the standalone Files, Settings and
+Clipboard GUI apps for a full-session-stack breakdown; the minimal
+test WM still stands in for Openbox, which is unavailable in some
+environments, and that limitation is recorded in the report.
+CPU percentages use one logical CPU as 100%.
 """
 
 import argparse
@@ -147,6 +151,22 @@ def interval_metrics(start, end, elapsed):
             None if start[key] is None or end[key] is None
             else round((end[key] - start[key]) / elapsed, 3))
     return result
+
+
+SESSION_APPS = ("aurora-files", "aurora-settings-app",
+                "aurora-clipboard-gui")
+
+
+def session_totals(process_metrics):
+    """Sum interval metrics across session processes, excluding Xvfb."""
+    totals = {}
+    included = [name for name in process_metrics if name != "xvfb"]
+    for key in ("cpu_percent_one_core", "rss_kib", "pss_kib", "uss_kib"):
+        values = [process_metrics[name][key] for name in included]
+        totals[key] = (None if any(value is None for value in values)
+                       else round(sum(values), 3))
+    totals["processes"] = sorted(included)
+    return totals
 
 
 def ipc_command(socket_path, command, timeout=2.0):
@@ -357,7 +377,8 @@ def stop_process(process, timeout=3.0):
 
 def run_once(build, resolution, profiles, seconds, settle, ping_samples,
              use_wm, workload="idle", workload_operations=40,
-             workload_seconds=None, memory_sample_seconds=0):
+             workload_seconds=None, memory_sample_seconds=0,
+             session=False):
     width, height = resolution
     with tempfile.TemporaryDirectory(prefix="aurora-benchmark-") as temp:
         root = pathlib.Path(temp)
@@ -375,10 +396,17 @@ def run_once(build, resolution, profiles, seconds, settle, ping_samples,
             "AURORA_WALLPAPER": str(SOURCE / "assets" / "wallpaper.png"),
             "LANG": "C.UTF-8",
         })
+        if session:
+            env["PATH"] = os.pathsep.join(
+                [str(build), str(SOURCE / "apps"),
+                 env.get("PATH", "")])
+            env["XDG_CURRENT_DESKTOP"] = "Aurora"
+            env["XDG_SESSION_DESKTOP"] = "aurora"
         xvfb = None
         wm = None
         bus = None
         core = None
+        session_apps = {}
         if workload == "files":
             create_files_fixture(root)
         stderr_path = root / "aurora-native.stderr"
@@ -391,7 +419,7 @@ def run_once(build, resolution, profiles, seconds, settle, ping_samples,
             display = read_line_with_timeout(xvfb.stdout, 5, "Xvfb")
             env["DISPLAY"] = ":" + display
 
-            if workload == "notifications":
+            if workload == "notifications" or session:
                 bus = subprocess.Popen(
                     ["dbus-daemon", "--session", "--print-address=1",
                      "--nofork"],
@@ -417,6 +445,18 @@ def run_once(build, resolution, profiles, seconds, settle, ping_samples,
                 wait_for_startup(socket_path, core)
                 startup_ms = (time.monotonic() - started) * 1000.0
                 status, _ = ipc_command(socket_path, "status")
+                if session:
+                    for name in SESSION_APPS:
+                        session_apps[name] = subprocess.Popen(
+                            [str(build / name)], env=env,
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL)
+                    time.sleep(1.0)
+                    for name, process in session_apps.items():
+                        if process.poll() is not None:
+                            raise RuntimeError(
+                                f"session app {name} exited "
+                                f"({process.returncode})")
 
                 profile_results = []
                 for profile in profiles:
@@ -429,6 +469,9 @@ def run_once(build, resolution, profiles, seconds, settle, ping_samples,
                     processes = {"core": core, "xvfb": xvfb}
                     if wm is not None:
                         processes["test_wm"] = wm
+                    if bus is not None:
+                        processes["dbus_daemon"] = bus
+                    processes.update(session_apps)
                     starts = {name: process_sample(process.pid)
                               for name, process in processes.items()}
                     sample_started = time.monotonic()
@@ -469,14 +512,17 @@ def run_once(build, resolution, profiles, seconds, settle, ping_samples,
                                 f"ping failed during benchmark: {reply!r}")
                         ping_ms.append(round(latency, 3))
 
+                    process_metrics = {
+                        name: interval_metrics(
+                            starts[name], ends[name], elapsed)
+                        for name in processes
+                    }
                     profile_results.append({
                         "profile": profile,
                         "sample_seconds": round(elapsed, 3),
-                        "processes": {
-                            name: interval_metrics(
-                                starts[name], ends[name], elapsed)
-                            for name in processes
-                        },
+                        "processes": process_metrics,
+                        "session_total_excluding_xvfb":
+                            session_totals(process_metrics),
                         "workload": workload_result,
                         "memory_series": memory_series,
                         "memory_series_summary":
@@ -506,6 +552,8 @@ def run_once(build, resolution, profiles, seconds, settle, ping_samples,
                     print(f"aurora-native stderr:\n{tail}", file=sys.stderr)
             raise
         finally:
+            for process in session_apps.values():
+                stop_process(process)
             stop_process(core)
             stop_process(wm)
             stop_process(bus)
@@ -555,6 +603,14 @@ def aggregate(runs):
                 .get("latency_ms", {}).get("samples", [])]
             entry["profiles"][profile_name] = {
                 "processes": processes,
+                "session_total_excluding_xvfb": {
+                    key: summarize([
+                        (profile.get(
+                            "session_total_excluding_xvfb") or {})
+                        .get(key) for profile in profiles])
+                    for key in ("cpu_percent_one_core", "rss_kib",
+                                "pss_kib", "uss_kib")
+                },
                 "workload": {
                     "name": profiles[0].get("workload", {}).get(
                         "name", "idle"),
@@ -642,7 +698,7 @@ def git_metadata():
     }
 
 
-def environment_metadata(build, use_wm):
+def environment_metadata(build, use_wm, session=False):
     return {
         "generated_at": datetime.datetime.now(
             datetime.timezone.utc).isoformat(),
@@ -663,10 +719,13 @@ def environment_metadata(build, use_wm):
             "git": git_metadata(),
         },
         "scope": {
-            "core_only": True,
+            "core_only": not session,
             "display_server": "Xvfb",
             "window_manager": "aurora-test-wm" if use_wm else None,
-            "full_session": False,
+            "full_session": session,
+            "session_processes": (
+                ["aurora-native", "aurora-test-wm", "dbus-daemon"]
+                + list(SESSION_APPS) if session else []),
         },
     }
 
@@ -700,6 +759,10 @@ def parse_args(argv):
                              "interval (0 disables)")
     parser.add_argument("--wm", choices=("none", "nested"), default="none",
                         help="run the minimal EWMH test WM")
+    parser.add_argument("--session", action="store_true",
+                        help="full-session stack: private D-Bus bus plus "
+                             "Files, Settings and Clipboard GUI apps "
+                             "(requires --wm nested)")
     parser.add_argument("--output", type=pathlib.Path,
                         help="also write JSON to this path")
     args = parser.parse_args(argv)
@@ -722,6 +785,8 @@ def parse_args(argv):
         parser.error("--workload-operations must be between 1 and 1000")
     if args.workload == "window-churn" and args.wm != "nested":
         parser.error("window-churn workload requires --wm nested")
+    if args.session and args.wm != "nested":
+        parser.error("--session requires --wm nested")
     if args.workload_seconds is not None and not \
             0.1 <= args.workload_seconds <= args.seconds:
         parser.error("--workload-seconds must be within sample seconds")
@@ -749,8 +814,13 @@ def main(argv=None):
         if not (build / "test-notify-client").is_file():
             raise SystemExit(
                 f"missing notify client: {build / 'test-notify-client'}")
+    if args.workload == "notifications" or args.session:
         if not shutil.which("dbus-daemon"):
             raise SystemExit("dbus-daemon is required")
+    if args.session:
+        for name in SESSION_APPS:
+            if not (build / name).is_file():
+                raise SystemExit(f"missing session app: {build / name}")
 
     runs = []
     for resolution in args.resolutions:
@@ -760,11 +830,12 @@ def main(argv=None):
                 args.settle_seconds, args.ping_samples,
                 args.wm == "nested", args.workload,
                 args.workload_operations, args.workload_seconds,
-                args.memory_sample_seconds))
+                args.memory_sample_seconds, args.session))
 
     report = {
-        "schema_version": 3,
-        "environment": environment_metadata(build, args.wm == "nested"),
+        "schema_version": 4,
+        "environment": environment_metadata(
+            build, args.wm == "nested", args.session),
         "methodology": {
             "runs_per_resolution": args.runs,
             "resolutions": [f"{w}x{h}" for w, h in args.resolutions],
@@ -803,10 +874,19 @@ def main(argv=None):
             "isolation":
                 "fresh temporary HOME, XDG config/cache/data/runtime, "
                 "no inherited session D-Bus address",
+            "session_definition": (
+                "shell --desktop plus minimal EWMH test WM, private "
+                "dbus-daemon session bus, and Files/Settings/"
+                "Clipboard GUI apps; per-process breakdown plus "
+                "session total excluding Xvfb"
+                if args.session else None),
         },
         "limitations": [
             "Xvfb software display; not physical GPU or monitor timing",
-            "core process only; not a full login session",
+            ("full-session stack with test-WM stand-in; not a "
+             "display-manager login, Openbox, NetworkManager, audio "
+             "services or a compositor" if args.session else
+             "core process only; not a full login session"),
             "minimal test WM is not Openbox or another production WM",
             "shared-host CPU noise can affect startup and ping latency",
         ],

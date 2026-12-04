@@ -11,11 +11,17 @@ fresh temporary HOME and XDG config/cache/data/runtime directories. It
 does not inherit a session D-Bus address. With `--wm nested`, the
 minimal EWMH test WM from `tests/nested_wm.c` is started first.
 
-This is a **core-process** measurement. It is not a full login session,
-does not include Openbox or another production WM, user applications,
-NetworkManager, audio services, a compositor, or physical GPU/display
-timing. Xvfb and test-WM memory/CPU are reported separately in the JSON
-so they are not silently attributed to Aurora.
+By default this is a **core-process** measurement. With `--session`
+it becomes a full-session-stack measurement: shell, minimal EWMH
+test WM, private `dbus-daemon` session bus, and the standalone
+Files, Settings and Clipboard GUI apps, with a per-process
+breakdown and a session total excluding Xvfb. Neither mode is a
+display-manager login session: Openbox is unavailable in the
+measurement VM, so the test WM stands in for it, and
+NetworkManager, audio services, a compositor and physical
+GPU/display timing are not included. Xvfb memory/CPU are reported
+separately in the JSON so they are not silently attributed to
+Aurora.
 
 ## Metrics
 
@@ -101,9 +107,10 @@ The proposed core RSS budgets from the engineering handoff remain:
 | Balanced | 100 MiB | below 2% of one logical CPU |
 | Ultra | 160 MiB | below 3% of one logical CPU |
 
-These are budgets, not measurements. A separate full-session budget
-still needs measurement on a real session with a production WM and
-services.
+These are budgets, not measurements. The full-session-stack
+measurement below gives a first session total; a budget for a real
+login session with a production WM and services still needs
+measurement on such a session.
 
 ## 2026-12-04 baseline
 
@@ -247,10 +254,54 @@ Raw reports: `docs/benchmark-0.25-notifications-fixed-xlib.json` and
 `docs/benchmark-0.25-notifications-fixed-cui.json`. SNI tray traffic
 shares the same GLib context and wakeup path.
 
+## 2026-12-04 full-session-stack results
+
+Balanced profile, 1920x1080, Xvfb, `--session`: shell `--desktop`,
+minimal EWMH test WM (Openbox stand-in; Openbox is unavailable in
+this VM), private `dbus-daemon` session bus, and Files, Settings
+and Clipboard GUI apps open. Three fresh runs per renderer,
+20-second samples. Idle is no workload; mixed is 80 operations
+over 20 seconds (4/second). Medians:
+
+| Session | Renderer | Total CPU ex-Xvfb | Total RSS / PSS ex-Xvfb | Core PSS | Apps+bus+WM PSS |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Idle | Xlib | 0.10% | 31,760 / 17,147 KiB | 12,380 KiB | 4,767 KiB |
+| Idle | CUI | 0.0% | 40,360 / 25,699 KiB | 20,931 KiB | 4,768 KiB |
+| Mixed | Xlib | 7.85% | 37,236 / 22,685 KiB | 17,875 KiB | 4,810 KiB |
+| Mixed | CUI | 9.95% | 54,500 / 39,759 KiB | 35,002 KiB | 4,757 KiB |
+
+Per-process idle PSS medians (Xlib): Files 907 KiB, Settings
+643 KiB, Clipboard GUI 588 KiB, dbus-daemon 1,996 KiB, test WM
+614 KiB. Xvfb itself used about 24.7-25.0 MiB PSS idle and
+32.8-35.7 MiB PSS under mixed work; it is excluded from the
+session totals above. Mixed operation latency median/p95 was
+1.73/68.45 ms (Xlib) and 3.25/72.02 ms (CUI), consistent with
+the earlier core-only mixed results.
+
+Interpretation:
+
+- The whole Aurora session stack idles at about 16.7 MiB PSS
+  (Xlib) or 25.1 MiB PSS (CUI) excluding the display server,
+  with no measurable idle CPU beyond one scheduler tick in some
+  runs. The standalone apps and bus add under 5 MiB PSS total.
+- Under mixed shell work the core dominates CPU and memory
+  growth exactly as in the core-only measurements; the apps,
+  bus and test WM stay at idle cost.
+- This is not a display-manager login measurement: no Openbox,
+  NetworkManager, audio services, compositor, or physical
+  display. Those remain to be measured on a real session.
+
+Raw reports:
+
+- `docs/benchmark-0.25-session-idle-xlib.json`
+- `docs/benchmark-0.25-session-idle-cui.json`
+- `docs/benchmark-0.25-session-mixed-xlib.json`
+- `docs/benchmark-0.25-session-mixed-cui.json`
+
 ## Remaining 0.25 measurement work
 
 - Hour-scale soak and Files GUI interaction/thumbnail workloads.
 - Frame/input latency on a real display; Xvfb cannot establish this.
-- Full-session breakdown with Openbox and real services.
+- Real login-session breakdown with Openbox and real services.
 - ARM64/ARMv7 measurements on real targets or clearly labelled
   emulation. No ARM result is claimed by this baseline.
