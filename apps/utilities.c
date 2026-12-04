@@ -5,6 +5,7 @@
  */
 #define _GNU_SOURCE
 #include "calc.h"
+#include "calendar.h"
 #include "design_tokens.h"
 #include "font.h"
 #include "palette.h"
@@ -20,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 static Display *display;
@@ -433,11 +435,146 @@ static int run_image(const char *path)
     return 0;
 }
 
+
+/* ---------------- calendar / clock ---------------- */
+
+static int cal_year, cal_month, cal_day;
+static char cal_input[128];
+
+static void calendar_draw(void)
+{
+    fill(0, 0, win_w, win_h, AURORA_BG);
+    time_t now = time(NULL);
+    struct tm tm;
+    localtime_r(&now, &tm);
+    char clock_text[32];
+    strftime(clock_text, sizeof clock_text, "%H:%M:%S", &tm);
+    text(20, 48, clock_text, AURORA_TEXT, 34);
+    static const char *months[] = {
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November",
+        "December"};
+    char title[64];
+    snprintf(title, sizeof title, "%s %d", months[cal_month - 1],
+             cal_year);
+    text(20, 92, title, AURORA_TEXT, 18);
+    fill(340, 68, 44, 34, AURORA_SURFACE);
+    text(356, 90, "<", AURORA_TEXT, 16);
+    fill(392, 68, 44, 34, AURORA_SURFACE);
+    text(408, 90, ">", AURORA_TEXT, 16);
+    static const char *days[] = {"Mo", "Tu", "We", "Th",
+                                 "Fr", "Sa", "Su"};
+    for (int i = 0; i < 7; i++)
+        text(28 + i * 56, 128, days[i], AURORA_MUTED, 12);
+    int first = calendar_first_weekday(cal_year, cal_month);
+    int count = calendar_days_in_month(cal_year, cal_month);
+    for (int day = 1; day <= count; day++) {
+        int cell = first + day - 1;
+        int x = 20 + (cell % 7) * 56;
+        int y = 140 + (cell / 7) * 48;
+        bool today = cal_year == tm.tm_year + 1900 &&
+                     cal_month == tm.tm_mon + 1 &&
+                     day == tm.tm_mday;
+        if (day == cal_day)
+            fill(x, y, 48, 40, AURORA_PRIMARY);
+        else if (today)
+            fill(x, y, 48, 40, AURORA_TONAL);
+        char num[16];
+        snprintf(num, sizeof num, "%.2d", day);
+        text(x + 14, y + 26, num,
+             day == cal_day ? 0xffffff : AURORA_TEXT, 15);
+    }
+    int ey = 140 + 6 * 48 + 16;
+    char events[8][128];
+    size_t n = calendar_events_for(cal_year, cal_month, cal_day,
+                                   events, 8);
+    char heading[64];
+    snprintf(heading, sizeof heading, "Events %04d-%02d-%02d",
+             cal_year, cal_month, cal_day);
+    text(20, ey, heading, AURORA_MUTED, 12);
+    for (size_t i = 0; i < n && i < 3; i++)
+        text(20, ey + 22 + (int)i * 20, events[i], AURORA_TEXT,
+             13);
+    fill(20, win_h - 52, win_w - 40, 36, AURORA_SURFACE);
+    text(30, win_h - 28,
+         cal_input[0] ? cal_input : "Add event, Enter to save",
+         cal_input[0] ? AURORA_TEXT : AURORA_MUTED, 13);
+    XFlush(display);
+}
+
+static int run_calendar(void)
+{
+    time_t now = time(NULL);
+    struct tm tm;
+    localtime_r(&now, &tm);
+    cal_year = tm.tm_year + 1900;
+    cal_month = tm.tm_mon + 1;
+    cal_day = tm.tm_mday;
+    open_window("Aurora Calendar", 460, 640);
+    for (;;) {
+        while (XPending(display)) {
+            XEvent e;
+            XNextEvent(display, &e);
+            if (e.type == ButtonPress) {
+                int x = aurora_logical_px(scale, e.xbutton.x);
+                int y = aurora_logical_px(scale, e.xbutton.y);
+                if (y >= 68 && y < 102 && x >= 340 && x < 384) {
+                    if (--cal_month < 1) {
+                        cal_month = 12;
+                        cal_year--;
+                    }
+                } else if (y >= 68 && y < 102 && x >= 392) {
+                    if (++cal_month > 12) {
+                        cal_month = 1;
+                        cal_year++;
+                    }
+                } else if (y >= 140 && y < 140 + 6 * 48) {
+                    int col = (x - 20) / 56;
+                    int row = (y - 140) / 48;
+                    int day = row * 7 + col -
+                              calendar_first_weekday(cal_year,
+                                                     cal_month) +
+                              1;
+                    if (day >= 1 &&
+                        day <= calendar_days_in_month(cal_year,
+                                                      cal_month))
+                        cal_day = day;
+                }
+            }
+            if (e.type == KeyPress) {
+                KeySym key;
+                char buf[16];
+                int n = XLookupString(&e.xkey, buf, sizeof buf,
+                                      &key, NULL);
+                if (key == XK_Escape)
+                    return 0;
+                if (key == XK_Return && cal_input[0]) {
+                    calendar_event_add(cal_year, cal_month,
+                                       cal_day, cal_input);
+                    cal_input[0] = '\0';
+                } else if (key == XK_BackSpace) {
+                    size_t len = strlen(cal_input);
+                    if (len)
+                        cal_input[len - 1] = '\0';
+                } else if (n == 1 && buf[0] >= 32 && buf[0] < 127 &&
+                           strlen(cal_input) + 1 <
+                               sizeof cal_input) {
+                    size_t len = strlen(cal_input);
+                    cal_input[len] = buf[0];
+                    cal_input[len + 1] = '\0';
+                }
+            }
+        }
+        calendar_draw();
+        usleep(500000);
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
         fprintf(stderr,
-                "usage: aurora-utilities calc|notes [file]|"
+                "usage: aurora-utilities calc|notes [file]|calendar|"
                 "tasks|image <file>\n");
         return 2;
     }
@@ -447,6 +584,8 @@ int main(int argc, char **argv)
         return run_notes(argc > 2 ? argv[2] : NULL);
     if (!strcmp(argv[1], "tasks"))
         return run_tasks();
+    if (!strcmp(argv[1], "calendar"))
+        return run_calendar();
     if (!strcmp(argv[1], "image"))
         return run_image(argc > 2 ? argv[2] : NULL);
     fprintf(stderr, "unknown utility: %s\n", argv[1]);

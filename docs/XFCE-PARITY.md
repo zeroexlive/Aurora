@@ -33,8 +33,8 @@ parity, P2 = goodies/polish, P3 = niche or later.
 | Status | Rows |
 | --- | ---: |
 | Done | 4 |
-| Partial | 116 |
-| Missing | 62 |
+| Partial | 118 |
+| Missing | 60 |
 | External dependency | 4 |
 | Total | 186 |
 
@@ -95,7 +95,7 @@ clock, systray/statusnotifier, launcher plugins, panel preferences.
 | Taskbar window buttons | Partial | `platform/x11/taskbar.c`: panel window buttons with icon/title, active/minimized/urgent states, click activate, click-active minimize, middle-click close, overflow count | No grouping options, right-click menu, all-workspaces option, urgent flashing | P1: taskbar context menu and options |
 | Workspace pager | Partial | Panel workspace number/indicator | No miniature pager with window rectangles, no scroll switching setting | P2: pager widget |
 | Clock | Partial | Panel clock X11 (12h/24h setting) and Wayland, widget clock/calendar | No timezone, seconds, date tooltip | P2: clock options |
-| Calendar popup | Missing | Calendar is a desktop widget only | Clicking clock opens controls, not a calendar | P1: calendar popover from clock |
+| Calendar popup | Partial | Panel clock click opens calendar app | Not a popover surface | P2: popover |
 | Legacy system tray | Partial | XEmbed tray in `platform/x11/tray.c`, up to 4 icons | Overflow, balloon messages, ARGB visuals, real-app verification missing | P1: overflow and real client tests |
 | StatusNotifier tray | Partial | `core/sni.c` watcher/host, panel icons, Activate/ContextMenu | Max items bounded, icon pixmap edge cases, keyboard path missing | P1: keyboard tray navigation |
 | DBusMenu | Partial | Top-level menu rendering and clicked events | Submenu expansion not implemented; not on Wayland | P1: recursive DBusMenu |
@@ -319,7 +319,7 @@ defaults for calculator, PDF, software center.
 | Archive manager | Partial | Files Archive action covers create/extract | No standalone Xarchiver-class GUI | P2: archive browser |
 | Task manager | Partial | `aurora-utilities tasks`: process list by memory, End task (SIGTERM) | No CPU graph/priority | P2: CPU% |
 | Calculator | Partial | `aurora-utilities calc`: expression evaluator with sqrt/abs/pi | No history/conversions | P3: history |
-| Calendar and clock app | Missing | Desktop calendar widget only | No events, reminders, Orage-class app | P2: calendar app |
+| Calendar and clock app | Partial | `aurora-utilities calendar`: month view, live clock, per-day events | No reminders/recurrence | P2: reminders |
 | Dictionary | Missing | None | No xfce4-dict equivalent | P3: dictionary |
 | PDF and document viewer | Missing | Opens via xdg-open if installed | No bundled viewer | P2: viewer or dependency |
 | Software center | Missing | None | No install/remove apps, updates UI | P1: integrate distro store or PackageKit |

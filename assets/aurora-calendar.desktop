@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Calendar
+Exec=aurora-utilities calendar
+Icon=x-office-calendar
+Categories=Office;Calendar;
