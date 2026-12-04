@@ -16,11 +16,13 @@
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include <fontconfig/fontconfig.h>
+#include <png.h>
 #include <xkbcommon/xkbcommon.h>
 #include "palette.h"
 #include "shell_model.h"
 #include "launcher.h"
 #include "text.h"
+#include "icons.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
 #include "wlr-data-control-unstable-v1-client-protocol.h"
@@ -28,7 +30,9 @@
 struct app;
 struct layer {struct app *app; struct wl_surface *surface; struct zwlr_layer_surface_v1 *role; unsigned kind,w,h,rendered_w,rendered_h; int configured,active;};
 struct app {struct wl_display *display; struct wl_registry *registry; struct wl_compositor *compositor; struct wl_shm *shm; struct zwlr_layer_shell_v1 *shell; struct xdg_wm_base *xdg; struct wl_seat *seat; struct wl_pointer *pointer; struct wl_keyboard *keyboard; uint32_t seat_caps; struct xkb_context *xkb; struct xkb_keymap *keymap; struct xkb_state *xkb_state; uint32_t shell_version,xdg_version; unsigned outputs; int started;
- struct output_info { uint32_t id; struct wl_output *output; int w,h,scale; char name[64]; struct layer bg,panel; int surfaces; } output_info[4]; struct zwlr_data_control_manager_v1 *data_manager; struct zwlr_data_control_device_v1 *data_device; struct zwlr_data_control_source_v1 *data_source; struct zwlr_screencopy_manager_v1 *screencopy; struct layer layers[SHELL_SURFACE_COUNT]; shell_state state; struct layer *pointer_layer; double pointer_x,pointer_y; launch_index index; char query[128]; FT_Library ft; FT_Face face; int failed; unsigned pending; size_t bytes;};
+ struct output_info { uint32_t id; struct wl_output *output; int w,h,scale; char name[64]; struct layer bg,panel; int surfaces; } output_info[4]; struct zwlr_data_control_manager_v1 *data_manager; struct zwlr_data_control_device_v1 *data_device; struct zwlr_data_control_source_v1 *data_source; struct zwlr_screencopy_manager_v1 *screencopy; struct layer layers[SHELL_SURFACE_COUNT]; shell_state state; struct layer *pointer_layer; double pointer_x,pointer_y; launch_index index; char query[128]; FT_Library ft; FT_Face face;
+ struct image { uint32_t *pixels; unsigned w,h; char key[512]; } wallpaper, icon_cache[16];
+ unsigned icon_cache_next; int failed; unsigned pending; size_t bytes;};
 static volatile sig_atomic_t stop;
 static int create_layer(struct app *a,unsigned kind);
 static void clipboard_set(struct app *a);
@@ -76,9 +80,85 @@ static int text_width(struct app *a,const char *text,int size){
  (void)a;(void)size;
  return (int)strlen(text)*size*3/5;
 }
+
+static int load_png(const char *path,struct image *img){
+ FILE *f=fopen(path,"rb");if(!f)return -1;
+ unsigned char header[8];
+ if(fread(header,1,8,f)!=8||png_sig_cmp(header,0,8)){fclose(f);return -1;}
+ png_structp png=png_create_read_struct(PNG_LIBPNG_VER_STRING,NULL,NULL,NULL);
+ png_infop info=png?png_create_info_struct(png):NULL;
+ if(!png||!info){fclose(f);return -1;}
+ if(setjmp(png_jmpbuf(png))){png_destroy_read_struct(&png,&info,NULL);fclose(f);free(img->pixels);img->pixels=NULL;return -1;}
+ png_init_io(png,f);png_set_sig_bytes(png,8);png_read_info(png,info);
+ unsigned w=0;int bit_depth,color_type;
+ png_get_IHDR(png,info,&w,&img->h,&bit_depth,&color_type,NULL,NULL,NULL);
+ img->w=w;
+ if(!w||!img->h||w>8192||img->h>8192||(uint64_t)w*img->h>16000000){
+  png_destroy_read_struct(&png,&info,NULL);fclose(f);return -1;
+ }
+ png_set_expand(png);png_set_strip_16(png);png_set_add_alpha(png,0xff,PNG_FILLER_AFTER);
+ png_set_bgr(png);png_read_update_info(png,info);
+ img->pixels=malloc((size_t)w*img->h*4);
+ if(!img->pixels){png_destroy_read_struct(&png,&info,NULL);fclose(f);return -1;}
+ for(unsigned y=0;y<img->h;y++)
+  png_read_row(png,(png_bytep)(img->pixels+(size_t)y*w),NULL);
+ png_destroy_read_struct(&png,&info,NULL);fclose(f);
+ return 0;
+}
+static void blit(struct image *img,uint32_t *p,unsigned w,unsigned h,int dx,int dy,int dw,int dh){
+ if(!img->pixels||dw<=0||dh<=0)return;
+ for(int y=0;y<dh;y++){
+  int py=dy+y;if(py<0||py>=(int)h)continue;
+  unsigned sy=(unsigned)((uint64_t)y*img->h/(unsigned)dh);
+  for(int x=0;x<dw;x++){
+   int px=dx+x;if(px<0||px>=(int)w)continue;
+   unsigned sx=(unsigned)((uint64_t)x*img->w/(unsigned)dw);
+   uint32_t src=img->pixels[(size_t)sy*img->w+sx];
+   unsigned alpha=src>>24;
+   if(alpha==255)p[(size_t)py*w+px]=src|0xff000000;
+   else if(alpha)p[(size_t)py*w+px]=blend(p[(size_t)py*w+px],src,alpha)|0xff000000;
+  }
+ }
+}
+static struct image *icon_image(struct app *a,const char *name){
+ if(!name||!*name)return NULL;
+ for(unsigned i=0;i<16;i++)
+  if(a->icon_cache[i].pixels&&!strcmp(a->icon_cache[i].key,name))return &a->icon_cache[i];
+ char path[1024];
+ if(!icon_resolve(name,48,1,path,sizeof path))return NULL;
+ size_t len=strlen(path);
+ if(len<4||strcmp(path+len-4,".png"))return NULL;
+ struct image *img=&a->icon_cache[a->icon_cache_next++%16];
+ free(img->pixels);img->pixels=NULL;img->w=img->h=0;
+ snprintf(img->key,sizeof img->key,"%s",name);
+ if(load_png(path,img))return NULL;
+ return img;
+}
+static void load_wallpaper(struct app *a){
+ const char *path=getenv("AURORA_WALLPAPER");
+ char buf[4096];
+ if(!path||!*path){
+  const char *home=getenv("HOME");
+  if(home){
+   snprintf(buf,sizeof buf,"%s/.local/share/aurora-native/wallpaper.png",home);
+   path=access(buf,R_OK)==0?buf:"/usr/share/aurora-native/wallpaper.png";
+   if(access(path,R_OK)!=0)path="assets/wallpaper.png";
+  }else path="assets/wallpaper.png";
+ }
+ if(load_png(path,&a->wallpaper)==0)
+  printf("wallpaper %s %ux%u\n",path,a->wallpaper.w,a->wallpaper.h);
+ fflush(stdout);
+}
 static void draw_content(struct layer *l,uint32_t *p,unsigned w,unsigned h){
  struct app *a=l->app;
  uint32_t ink=aurora_colors.text;
+ if(l->kind==SHELL_SURFACE_BACKGROUND&&a->wallpaper.pixels){
+  /* fill: scale to cover, center crop */
+  double scale=(double)w/a->wallpaper.w;
+  if((double)h/a->wallpaper.h>scale)scale=(double)h/a->wallpaper.h;
+  int dw=(int)(a->wallpaper.w*scale),dh=(int)(a->wallpaper.h*scale);
+  blit(&a->wallpaper,p,w,h,((int)w-dw)/2,((int)h-dh)/2,dw,dh);
+ }
  if(l->kind==SHELL_SURFACE_PANEL){
   draw_text(a,p,w,h,44,24,15,ink,"Aurora");
   char clock[64];time_t now=time(NULL);struct tm tmv;
@@ -90,6 +170,10 @@ static void draw_content(struct layer *l,uint32_t *p,unsigned w,unsigned h){
   unsigned cw=w/SHELL_DOCK_SLOTS;
   for(unsigned i=0;i<SHELL_DOCK_SLOTS;i++){
    const char *name=shell_dock_names[i];
+   static const char *const dock_icons[SHELL_DOCK_SLOTS]={
+    "folder","web-browser","utilities-terminal","text-editor","preferences-system"};
+   struct image *icon=icon_image(a,dock_icons[i]);
+   if(icon)blit(icon,p,w,h,(int)(i*cw)+(int)cw/2-18,8,36,36);
    int x=(int)(i*cw)+(int)cw/2-text_width(a,name,10)/2;
    draw_text(a,p,w,h,x,(int)h-6,10,ink,name);
   }
@@ -101,7 +185,9 @@ static void draw_content(struct layer *l,uint32_t *p,unsigned w,unsigned h){
   size_t n=launch_search(&a->index,a->query,items,12,0);
   for(size_t i=0;i<n&&items[i];i++){
    int x=28+(int)(i%3)*((int)w-56)/3,y=120+(int)(i/3)*64;
-   if(items[i]->name)draw_text(a,p,w,h,x,y,15,ink,items[i]->name);
+   struct image *icon=icon_image(a,items[i]->icon);
+   if(icon)blit(icon,p,w,h,x,y-32,36,36);
+   if(items[i]->name)draw_text(a,p,w,h,x+(icon?44:0),y,15,ink,items[i]->name);
    if(items[i]->category)draw_text(a,p,w,h,x,y+22,12,aurora_colors.muted,items[i]->category);
   }
   char count[64];snprintf(count,sizeof count,"%zu apps",launch_search(&a->index,a->query,NULL,0,0));
@@ -119,7 +205,7 @@ static int render(struct layer *l,unsigned w,unsigned h){
   if(l->kind==0)c=blend(aurora_colors.bg,aurora_colors.primary,(unsigned)(((uint64_t)x*160/w+(uint64_t)y*95/h)));
   else if(l->kind==1){if(y>=h-2)c=aurora_colors.border;else if(x>=10&&x<34&&y>=8&&y<32)c=aurora_colors.primary;}
   else if(l->kind==SHELL_SURFACE_DOCK){unsigned cell=w?x*SHELL_DOCK_SLOTS/w:0;unsigned cw=w/SHELL_DOCK_SLOTS;unsigned dx=cw?x-cell*cw:0;if(cell<SHELL_DOCK_SLOTS&&dx>=10&&dx+10<cw&&y>=8&&y+26<h)c=(int)cell==l->app->state.dock_active?aurora_colors.tonal:(cell%2?aurora_colors.tonal:aurora_colors.primary);}
-  else {if(x>=24&&x+24<w&&y>=24&&y+24<h)c=aurora_colors.tonal;}
+  else {if(x>=24&&x+24<w&&y>=24&&y+24<h)c=blend(aurora_colors.surface,aurora_colors.tonal,80);}
   p[(size_t)y*w+x]=c|0xff000000;
  }
  draw_content(l,p,w,h);
@@ -512,7 +598,7 @@ int main(int argc,char **argv){
   if(a.data_device)zwlr_data_control_device_v1_add_listener(a.data_device,&data_device_listener,&a);
  }
  palette_apply(0x9853e7,false);signal(SIGINT,on_signal);signal(SIGTERM,on_signal);
- shell_state_init(&a.state);launch_load(&a.index);
+ shell_state_init(&a.state);launch_load(&a.index);load_wallpaper(&a);
  for(unsigned i=0;i<SHELL_SURFACE_LAUNCHER;i++)if(create_layer(&a,i)<0)goto fail;
  a.started=1;
  for(unsigned i=1;i<a.outputs&&i<4;i++){

@@ -92,8 +92,19 @@ typing edits the search query (Backspace works, Enter launches
 the first match through the same `gio launch` path as X11,
 Escape closes/quits). Verified under sway headless including a
 screencopy screenshot showing panel clock and dock labels.
-Icons, tray, controls, notifications and the wallpaper image
-are not in the Wayland surfaces yet.
+Wallpaper and icons added 2026-12-04: the background decodes
+the PNG wallpaper (AURORA_WALLPAPER, then
+~/.local/share/aurora-native/wallpaper.png, then
+/usr/share/aurora-native/wallpaper.png, then assets/wallpaper.png
+for development) and fills each output with center-crop;
+launcher entries show their real PNG icons via the shared
+icon-theme lookup with a bounded cache, and dock tiles use
+generic icon names (folder/web-browser/utilities-terminal/
+text-editor/preferences-system) when the theme provides PNGs,
+falling back to coloured tiles (this VM's hicolor theme has no
+generic PNGs, so dock tiles stay coloured here; LibreOffice's
+launcher icon renders). Tray, controls and notifications are
+not in the Wayland surfaces yet.
 
 ## Outputs
 
