@@ -218,11 +218,12 @@ Interpretation:
   100 files / 6.4 MiB through production `fileops`. Xlib/CUI shell
   builds share that code; the latency difference is host noise, not
   a renderer effect. Shell CPU/memory stay at idle levels.
-- Notification latency is dominated by the shell's 1-second poll:
-  D-Bus is pumped in `platform_tick`, so a synchronous Notify waits
+- Notification latency was dominated by the shell's 1-second poll:
+  D-Bus was pumped in `platform_tick`, so a synchronous Notify waited
   uniformly for the next tick (median about 0.5s, p95 about 1s).
-  CPU and memory cost are negligible. Polling the D-Bus connection
-  alongside X11/IPC is the obvious latency fix.
+  CPU and memory cost were negligible. This was fixed the same day
+  by exposing GLib main-context sources to the shell poll loop
+  (`core/glib_loop.c`); see below.
 
 Raw reports:
 
@@ -232,6 +233,19 @@ Raw reports:
 - `docs/benchmark-0.25-files-cui.json`
 - `docs/benchmark-0.25-notifications-xlib.json`
 - `docs/benchmark-0.25-notifications-cui.json`
+
+### Notification latency after GLib poll integration
+
+Three runs per renderer, 20 Notify calls over 2 seconds each:
+
+| Renderer | Core CPU | Core PSS | Notify latency median / p95 |
+| --- | ---: | ---: | ---: |
+| Xlib | 0.50% | 12,469 KiB | 0.95 / 1.43 ms |
+| CUI | 0.50% | 21,143 KiB | 1.00 / 1.35 ms |
+
+Raw reports: `docs/benchmark-0.25-notifications-fixed-xlib.json` and
+`docs/benchmark-0.25-notifications-fixed-cui.json`. SNI tray traffic
+shares the same GLib context and wakeup path.
 
 ## Remaining 0.25 measurement work
 
