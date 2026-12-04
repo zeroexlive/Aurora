@@ -33,8 +33,8 @@ parity, P2 = goodies/polish, P3 = niche or later.
 | Status | Rows |
 | --- | ---: |
 | Done | 4 |
-| Partial | 99 |
-| Missing | 79 |
+| Partial | 100 |
+| Missing | 78 |
 | External dependency | 4 |
 | Total | 186 |
 
@@ -185,7 +185,7 @@ enables opt-in XSETTINGS publishing, and the shell reloads icon
 cache, font, wallpaper, and XSETTINGS live. Shell text renders
 through Xft/fontconfig when available, so installed fonts apply
 to Aurora surfaces. Remaining gaps: no preview thumbnails,
-SVG icons still fall back, and cursor
+XPM icons still fall back, and cursor
 changes apply to newly launched apps/session rather than every
 running surface.
 
@@ -193,7 +193,7 @@ running surface.
 | --- | --- | --- | --- | --- |
 | Light/dark and accent | Partial | `core/palette.c` dynamic palette, AA-tested contrast | Shell only; apps and Files not fully synchronized | P1: propagate palette to all Aurora apps |
 | GTK theme selection | Partial | Settings Theme picker + `aurora-appearance use gtk`, XSETTINGS/GTK_THEME when opt-in | No preview; running GTK apps may need restart | P1: preview |
-| Icon theme use | Partial | Freedesktop lookup with inheritance, PNG decode, bounded cache | SVG/XPM-only icons fall back to procedural tiles | P0: SVG icon rendering |
+| Icon theme use | Partial | Freedesktop lookup with inheritance, PNG decode + SVG rasterization, bounded cache | XPM-only icons fall back to procedural tiles | P2: XPM decode |
 | Cursor theme selection | Partial | Settings Theme picker + `aurora-appearance use cursor`, XCURSOR_THEME export | No size choice or live apply to running surfaces | P1: cursor size + live apply |
 | Font selection | Partial | Settings Theme picker; shell/widgets text via Xft/fontconfig (`platform/x11/font.c`), XSETTINGS Gtk/FontName | No size UI; Files/Settings/toast still bitmap | P1: size + scalable text everywhere |
 | Install icon theme | Partial | `aurora-appearance install` (dir/tar/zip, validated index.theme, safe extraction) | Settings import picker; no preview | P2: preview |
@@ -202,7 +202,7 @@ running surface.
 | Install fonts | Partial | `aurora-appearance install` ttf/otf/ttc + fc-cache refresh; remove supported | Settings import picker; no preview | P2: preview |
 | Theme store or browse | Missing | None | No online catalog, screenshots, ratings, updates | P2: optional catalog after local import works |
 | Wallpaper install and picker | Partial | `aurora-appearance install/use wallpapers` (PNG/JPEG), Settings picker, live shell reload | No preview grid or per-monitor wallpaper | P1: preview grid |
-| SVG icon rendering | Missing | PNG preferred in `include/icons.h`; SVG falls back | Most modern icon themes are SVG-first | P0: bounded SVG rasterizer |
+| SVG icon rendering | Partial | `core/svg_icon.c`: librsvg via dlopen + Cairo, bounded size/file, aspect-fit; shell, dock, desktop icons, taskbar, Wayland preview | Needs cairo dev at build and librsvg runtime; XPM still falls back; no currentColor recoloring | P2: XPM or symbolic recolor |
 | HiDPI and icon scaling | Partial | UI scale 100-250 percent, icon size/scale lookup, Xft text scales | Files/Settings/toast bitmap; fractional scale incomplete | P1: scalable text everywhere |
 
 Importer behavior implemented in `apps/aurora-appearance` and

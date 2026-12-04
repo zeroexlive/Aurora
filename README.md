@@ -12,7 +12,7 @@ Install on Ubuntu/Debian as your normal user:
 ```sh
 sudo apt install build-essential cmake pkg-config libx11-dev \
   libxext-dev libpng-dev libglib2.0-dev libxft-dev \
-  libfontconfig1-dev python3 xvfb openbox dbus-x11 x11-utils
+  libfontconfig1-dev libcairo2-dev python3 xvfb openbox dbus-x11 x11-utils
 bash install.sh
 ```
 
@@ -55,7 +55,9 @@ selects the installed asset, and Apply makes it live.
 Selecting an icon/GTK/cursor theme or font enables Aurora's
 opt-in XSETTINGS publishing so GTK/Qt apps follow; no other
 desktop's configuration is written. Wallpapers must be PNG or
-JPEG; fonts TTF/OTF/TTC. The shell renders text through
+JPEG; fonts TTF/OTF/TTC. SVG icons render through librsvg when
+it is installed at runtime (`librsvg2-2` on Ubuntu); without it
+they fall back to procedural tiles. The shell renders text through
 Xft/fontconfig when available, so installed fonts apply to
 Aurora surfaces.
 

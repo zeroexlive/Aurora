@@ -3,6 +3,7 @@
 #include "design_tokens.h"
 #include "dock.h"
 #include "icons.h"
+#include "svg_icon.h"
 #include "font.h"
 #include "text.h"
 #include <X11/Xutil.h>
@@ -123,8 +124,9 @@ static int category_icon(const char *c){
  return 8;
 }
 /* Real application icons from the freedesktop icon theme, decoded
- * from PNG and cached per surface. SVG/XPM-only icons and lookup
- * failures return false so callers keep the procedural pictogram. */
+ * from PNG or rasterized from SVG and cached per surface. XPM-only
+ * icons and lookup failures return false so callers keep the
+ * procedural pictogram. */
 static bool decode_png_icon(const char *path,int size,icon_entry *entry){
  FILE *f=fopen(path,"rb");if(!f)return false;
  png_image im={0};im.version=PNG_IMAGE_VERSION;
@@ -197,6 +199,13 @@ static icon_entry *icon_lookup(aurora_ui *u,const char *name,int size){
   size_t n=strlen(path);
   if(n>4&&!strcmp(path+n-4,".png"))
    entry->failed=!decode_png_icon(path,size,entry);
+  else if(n>4&&!strcmp(path+n-4,".svg")){
+   unsigned char *rgba=NULL;
+   if(svg_icon_render(path,size,&rgba)){
+    entry->rgba=rgba;entry->w=size;entry->h=size;
+    entry->failed=false;
+   }
+  }
  }
  return entry;
 }

@@ -23,6 +23,7 @@
 #include "launcher.h"
 #include "text.h"
 #include "icons.h"
+#include "svg_icon.h"
 #include "settings.h"
 #include "sni.h"
 #include "controls.h"
@@ -131,10 +132,20 @@ static struct image *icon_image(struct app *a,const char *name){
  char path[1024];
  if(!icon_resolve(name,48,1,path,sizeof path))return NULL;
  size_t len=strlen(path);
- if(len<4||strcmp(path+len-4,".png"))return NULL;
  struct image *img=&a->icon_cache[a->icon_cache_next++%16];
  free(img->pixels);img->pixels=NULL;img->w=img->h=0;
  snprintf(img->key,sizeof img->key,"%s",name);
+ if(len>4&&!strcmp(path+len-4,".svg")){
+  unsigned char *rgba=NULL;
+  if(!svg_icon_render(path,48,&rgba))return NULL;
+  img->pixels=(uint32_t*)rgba;img->w=img->h=48;
+  /* preview pixels are BGRA; swap R and B in place */
+  for(int i=0;i<48*48;i++){
+   unsigned char *px=rgba+4*i,t=px[0];px[0]=px[2];px[2]=t;
+  }
+  return img;
+ }
+ if(len<4||strcmp(path+len-4,".png"))return NULL;
  if(load_png(path,img))return NULL;
  return img;
 }
