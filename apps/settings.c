@@ -36,9 +36,15 @@ static row rows[] = {
     {"widgets", "Desktop widgets", {"on", "off"}, 2, 0, 0},
     {"dnd", "Do not disturb", {"off", "on"}, 2, 0, 1},
     {"toolkit-integration", "GTK/Qt integration", {"off", "on"}, 2, 0, 1},
+    {"screensaver", "Screen blank (min)",
+     {"off", "5", "10", "30"}, 4, 0, 2},
+    {"pointer-speed", "Pointer speed",
+     {"normal", "slow", "fast"}, 3, 0, 3},
+    {"key-repeat", "Key repeat", {"on", "off"}, 2, 0, 3},
 };
-static const char *pages[] = {"General", "Privacy", "About"};
-#define PAGE_COUNT 3
+static const char *pages[] = {"General", "Privacy", "Display",
+                              "Input", "About"};
+#define PAGE_COUNT 5
 static int current_page;
 #define ROW_COUNT (sizeof rows / sizeof *rows)
 #define WIDTH 420
@@ -131,13 +137,13 @@ int main(void)
             break;
         if (event.type == ButtonPress) {
             int x = event.xbutton.x, y = event.xbutton.y;
-            if (y < HEADER && x >= 180) {
-                int page = (x - 180) / 76;
+            if (y < HEADER && x >= 150) {
+                int page = (x - 150) / 54;
                 if (page >= 0 && page < PAGE_COUNT)
                     current_page = page;
             } else if (y >= HEADER &&
                        y < HEADER + 6 * ROW_HEIGHT &&
-                       current_page < 2) {
+                       current_page < 4) {
                 int slot = (y - HEADER) / ROW_HEIGHT;
                 int seen = 0;
                 for (size_t i = 0; i < ROW_COUNT; i++) {
@@ -167,13 +173,24 @@ int main(void)
                 XSetForeground(display, gc,
                                page == current_page ? 0x9853e7
                                                     : 0x2a1b47);
-                XFillRectangle(display, window, gc, 180 + page * 76,
-                               12, 70, 28);
+                XFillRectangle(display, window, gc, 150 + page * 54,
+                               12, 50, 28);
                 XSetForeground(display, gc, 0xffffff);
-                XDrawString(display, window, gc, 188 + page * 76, 30,
+                XDrawString(display, window, gc, 154 + page * 54, 30,
                             pages[page], (int)strlen(pages[page]));
             }
             if (current_page == 2) {
+                char info[64];
+                snprintf(info, sizeof info, "Resolution %dx%d depth %d",
+                         DisplayWidth(display, screen),
+                         DisplayHeight(display, screen),
+                         DefaultDepth(display, screen));
+                XSetForeground(display, gc, 0xffffff);
+                XDrawString(display, window, gc, 20,
+                            HEADER + 4 * ROW_HEIGHT, info,
+                            (int)strlen(info));
+            }
+            if (current_page == 4) {
                 XSetForeground(display, gc, 0xffffff);
                 XDrawString(display, window, gc, 20, HEADER + 30,
                             "Aurora Native 0.22 (alpha)", 26);
@@ -209,7 +226,7 @@ int main(void)
             XDrawString(display, window, gc, 36, fy + 33, "Apply", 5);
             XDrawString(display, window, gc, WIDTH / 2 + 28, fy + 33,
                         "Close", 5);
-            XDrawString(display, window, gc, WIDTH - 190, 34, status,
+            XDrawString(display, window, gc, 20, height - FOOTER - 8, status,
                         (int)strlen(status));
             XFlush(display);
         }

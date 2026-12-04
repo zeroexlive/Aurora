@@ -110,8 +110,10 @@ under Openbox on a real session is still outstanding.
   with validation and rollback, native settings window for
   theme/profile/wallpaper/motion/widgets/DND/toolkit integration,
   shell reload-settings IPC. General/Privacy/About pages and
-  accent selection added 2026-12-04. Display/input/shortcuts/
-  network/audio pages remain.
+  accent selection added 2026-12-04. Display (resolution,
+  screen blank) and Input (pointer speed, key repeat) pages
+  added 2026-12-04, applied by the shell via core Xlib.
+  Shortcuts/network/audio pages remain.
 
 ## 0.23 — Power, security and session
 

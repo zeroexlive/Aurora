@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory() as d:
             assert f.read().strip() == '1'
         # Privacy page: enable DND and apply again.
         subprocess.check_call(
-            [helper, 'click', 'Aurora Settings', '291', '26'], env=env)
+            [helper, 'click', 'Aurora Settings', '229', '26'], env=env)
         time.sleep(0.6)
         subprocess.check_call(
             [helper, 'click', 'Aurora Settings', '100', '78'], env=env)
