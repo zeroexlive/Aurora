@@ -7,6 +7,7 @@
  */
 #define _GNU_SOURCE
 #include "design_tokens.h"
+#include "palette.h"
 #include "font.h"
 #include "launcher.h"
 #include "session_state.h"
@@ -228,7 +229,7 @@ static int restore(void)
 
 int main(int argc, char **argv)
 {
-    display = XOpenDisplay(NULL);
+    palette_apply_from_settings();display = XOpenDisplay(NULL);
     if (!display) {
         fprintf(stderr, "aurora-logout: no display\n");
         return 1;

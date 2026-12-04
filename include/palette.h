@@ -9,5 +9,6 @@ bool palette_accent_valid(const char *s);
 uint32_t palette_parse(const char *s);
 uint32_t palette_extract(const unsigned char *rgb,size_t pixels);
 void palette_apply(uint32_t seed,bool light);
+void palette_apply_from_settings(void);
 double palette_contrast(uint32_t a,uint32_t b);
 #endif

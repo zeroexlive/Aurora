@@ -6,6 +6,7 @@
  * shell to reload. No system configuration is touched.
  */
 #include "settings.h"
+#include "palette.h"
 #include "mimeapps.h"
 #include "display.h"
 #include "ui_scale.h"
@@ -771,6 +772,7 @@ static bool apply_rows(void)
 
 int main(void)
 {
+    palette_apply_from_settings();
     Display *display = XOpenDisplay(NULL);
     if (!display) {
         fprintf(stderr, "aurora-settings-app: no display\n");

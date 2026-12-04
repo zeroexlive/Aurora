@@ -6,6 +6,7 @@
  * command directly, shell-free; recent commands are remembered.
  */
 #include "design_tokens.h"
+#include "palette.h"
 #include "font.h"
 #include "launcher.h"
 #include "run_command.h"
@@ -163,7 +164,7 @@ static bool activate(void)
 
 int main(void)
 {
-    display = XOpenDisplay(NULL);
+    palette_apply_from_settings();display = XOpenDisplay(NULL);
     if (!display) {
         fprintf(stderr, "aurora-appfinder: no display\n");
         return 1;
