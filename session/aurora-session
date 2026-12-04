@@ -48,6 +48,10 @@ while ! xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -Eq 'window id #
 done
 # Autostart opt-in for nested tests; enabled by display-manager entry.
 if [ "${1:-}" = --autostart ]; then python3 "$sharedir/autostart.py" & ap=$!; fi
+# Opt-in session restore: relaunch windows saved at logout.
+if [ "$(cat "$aurora_config/session-restore" 2>/dev/null)" = on ]; then
+ aurora-logout --restore >/dev/null 2>&1 &
+fi
 attempt=0
 while :; do
  aurora-native --desktop & sp=$!

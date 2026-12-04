@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Aurora Logout
+Comment=Lock, log out, suspend, restart or shut down
+Exec=aurora-logout
+Icon=system-log-out
+Categories=System;

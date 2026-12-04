@@ -33,8 +33,8 @@ parity, P2 = goodies/polish, P3 = niche or later.
 | Status | Rows |
 | --- | ---: |
 | Done | 4 |
-| Partial | 109 |
-| Missing | 69 |
+| Partial | 111 |
+| Missing | 67 |
 | External dependency | 4 |
 | Total | 186 |
 
@@ -61,8 +61,8 @@ compositor, session save/restore, logout dialog.
 | Compositor effects | Missing | XShape rounded clipping in `platform/x11/shape.c`; no compositor required | No shadows, transparency, blur, vsync control, window previews from compositor | P1: optional compositor detection and glass fallback design |
 | Workspaces | Partial | Panel workspace indicator, Mission Control in `platform/x11/mission.c`, EWMH via WM | No workspace create/delete/rename UI, no per-workspace wallpaper, Wayland none | P1: workspace management UI |
 | Alt-Tab window switcher | External dependency | Openbox provides it | No Aurora switcher, no thumbnails, not configurable in Aurora settings | P2: rely on WM or add switcher later |
-| Session save and restore | Missing | None | Open apps/windows not restored after logout or crash | P1: save running desktop IDs and relaunch |
-| Logout dialog | Missing | Power IPC exists in `core/power.c` | No graphical logout/lock/restart/shutdown dialog with unsaved-work handling | P0: session dialog in control center |
+| Session save and restore | Partial | Logout saves open windows (class/workspace); opt-in `session-restore=on` relaunches matching apps at login | No window geometry/state restore | P2: geometry |
+| Logout dialog | Partial | `aurora-logout`: lock/log out/suspend/hibernate/restart/shut down with confirmation via shell IPC + logind | No user switching | P2: switch user |
 | User switching and multi-seat | Missing | None | No switch-user, no guest session, no multi-seat handling | P3: logind ActivateSession integration |
 
 ## 2. Desktop, wallpaper, widgets
