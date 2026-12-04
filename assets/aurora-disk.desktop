@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Disk Usage
+Exec=aurora-utilities disk
+Icon=drive-harddisk
+Categories=System;Utility;

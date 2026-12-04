@@ -33,8 +33,8 @@ parity, P2 = goodies/polish, P3 = niche or later.
 | Status | Rows |
 | --- | ---: |
 | Done | 4 |
-| Partial | 125 |
-| Missing | 53 |
+| Partial | 126 |
+| Missing | 52 |
 | External dependency | 4 |
 | Total | 186 |
 
@@ -323,7 +323,7 @@ defaults for calculator, PDF, software center.
 | Dictionary | Missing | None | No xfce4-dict equivalent | P3: dictionary |
 | PDF and document viewer | Missing | Opens via xdg-open if installed | No bundled viewer | P2: viewer or dependency |
 | Software center | Missing | None | No install/remove apps, updates UI | P1: integrate distro store or PackageKit |
-| Disk usage and partitions | Missing | Widget root filesystem usage | No analyzer, SMART, partition tool | P3: disk tools |
+| Disk usage and partitions | Partial | Disk Usage app: mount usage bars + home folder size | No SMART/partition editing | P3: partition tool |
 | Disc burner | Missing | None | No Xfburn equivalent | P3: burner |
 | Notes | Partial | Notes utility with Ctrl+S save | No sticky desktop notes | P3: sticky |
 | System monitor | Partial | Widgets CPU/RAM/disk/network | No history graphs, sensors, per-process detail | P2: monitor app |

@@ -8,6 +8,7 @@
 #include "calc.h"
 #include "calendar.h"
 #include "design_tokens.h"
+#include "diskusage.h"
 #include "filesearch.h"
 #include "font.h"
 #include "palette.h"
@@ -792,6 +793,53 @@ static int run_screensaver(void)
     }
 }
 
+/* ---------------- disk usage ---------------- */
+
+static int run_disk(void)
+{
+    static disk_entry entries[DISKUSAGE_MAX];
+    size_t count = diskusage_scan(entries, DISKUSAGE_MAX);
+    const char *home = getenv("HOME");
+    uint64_t home_size = home ? diskusage_dir_size(home) : 0;
+    open_window("Aurora Disk Usage", 640, 560);
+    for (;;) {
+        while (XPending(display)) {
+            XEvent e;
+            XNextEvent(display, &e);
+            if (e.type == KeyPress) {
+                KeySym key;
+                XLookupString(&e.xkey, NULL, 0, &key, NULL);
+                if (key == XK_Escape || key == XK_q)
+                    return 0;
+            }
+        }
+        fill(0, 0, win_w, win_h, AURORA_BG);
+        text(24, 44, "Disk Usage", AURORA_TEXT, 22);
+        for (size_t i = 0; i < count && i < 8; i++) {
+            int y = 70 + (int)i * 52;
+            char line[160];
+            snprintf(line, sizeof line, "%.100s  %.1f / %.1f GiB",
+                     entries[i].mount,
+                     entries[i].used / 1073741824.0,
+                     entries[i].total / 1073741824.0);
+            text(24, y + 16, line, AURORA_TEXT, 14);
+            fill(24, y + 24, win_w - 48, 10, AURORA_TONAL);
+            if (entries[i].total)
+                fill(24, y + 24,
+                     (int)((win_w - 48) * entries[i].used /
+                           entries[i].total),
+                     10, AURORA_PRIMARY);
+        }
+        char home_line[128];
+        snprintf(home_line, sizeof home_line,
+                 "Home folder: %.2f GiB",
+                 home_size / 1073741824.0);
+        text(24, win_h - 24, home_line, AURORA_MUTED, 14);
+        XFlush(display);
+        usleep(500000);
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
@@ -806,6 +854,8 @@ int main(int argc, char **argv)
         return run_notes(argc > 2 ? argv[2] : NULL);
     if (!strcmp(argv[1], "tasks"))
         return run_tasks();
+    if (!strcmp(argv[1], "disk"))
+        return run_disk();
     if (!strcmp(argv[1], "screensaver"))
         return run_screensaver();
     if (!strcmp(argv[1], "search"))
