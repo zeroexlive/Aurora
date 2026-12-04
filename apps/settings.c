@@ -37,6 +37,7 @@ static row rows[] = {
      {"fill", "fit", "stretch", "center"}, 4, 0, 0},
     {"motion", "Motion", {"on", "off"}, 2, 0, 0},
     {"widgets", "Desktop widgets", {"on", "off"}, 2, 0, 0},
+    {"desktop-icons", "Desktop icons", {"on", "off"}, 2, 0, 0},
     {"theme", "Theme", {"light", "dark"}, 2, 0, 1},
     {"accent", "Accent",
      {"auto", "9853e7", "3a86ff", "2ec4b6", "ff7b54"}, 5, 0, 1},

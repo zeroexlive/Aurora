@@ -1,4 +1,5 @@
 #include "aurora_ui.h"
+#include "taskbar.h"
 #include "design_tokens.h"
 #include "dock.h"
 #include "icons.h"
@@ -244,6 +245,36 @@ static bool draw_app_icon_names(aurora_ui *u,int x,int y,int size,
   if(draw_app_icon(u,x,y,size,names[i],tile))return true;
  return false;
 }
+bool ui_draw_named_icon(aurora_ui *u, Window target, int x, int y,
+                        int size, const char *name,
+                        uint32_t tile_rgb){
+ if(!u||!target)return false;
+ int px=sc(u,x),py=sc(u,y),ps=sc(u,size);
+ icon_entry *entry=icon_lookup(u,name,ps);
+ if(!entry||entry->failed||!entry->rgba)return false;
+ int screen=DefaultScreen(u->d);
+ XImage *image=XCreateImage(u->d,u->visual,
+                            (unsigned)DefaultDepth(u->d,screen),
+                            ZPixmap,0,NULL,entry->w,entry->h,32,0);
+ if(!image)return false;
+ image->data=calloc((size_t)image->bytes_per_line,entry->h);
+ if(!image->data){XDestroyImage(image);return false;}
+ unsigned tr=(tile_rgb>>16)&255,tg=(tile_rgb>>8)&255,
+          tb=tile_rgb&255;
+ for(int yy=0;yy<entry->h;yy++)for(int xx=0;xx<entry->w;xx++){
+  const unsigned char *p=entry->rgba+4*((size_t)yy*entry->w+xx);
+  unsigned a=p[3];
+  unsigned r=(p[0]*a+tr*(255-a))/255;
+  unsigned g=(p[1]*a+tg*(255-a))/255;
+  unsigned b=(p[2]*a+tb*(255-a))/255;
+  XPutPixel(image,xx,yy,pixel(u,(r<<16)|(g<<8)|b));
+ }
+ XPutImage(u->d,target,u->gc,image,0,0,
+           px+(ps-entry->w)/2,py+(ps-entry->h)/2,
+           entry->w,entry->h);
+ XDestroyImage(image);
+ return true;
+}
 static void panel(aurora_ui*u,int x,int y,int w,int h,int r,ui_profile p){if(p!=UI_LITE)rect(u,x+2,y+3,w,h,r,AURORA_SHADOW);rect(u,x,y,w,h,r,AURORA_BORDER);rect(u,x+1,y+1,w-2,h-2,r>1?r-1:0,AURORA_SURFACE);}
 static void pill(aurora_ui*u,int x,int y,int w,int h,const char*s,bool active){rect(u,x,y,w,h,h/2,active?AURORA_PRIMARY:AURORA_TONAL);label(u,x+12,y+7,13,active?AURORA_ON_PRIMARY:AURORA_INK,s);}
 const char *ui_profile_name(ui_profile p){return p==UI_LITE?"lite":p==UI_ULTRA?"ultra":"balanced";}
@@ -266,7 +297,8 @@ static void paint(aurora_ui*u,ui_surface s,const ui_state*st){int w=u->width*100
   if(w>=700){label(u,118,10,13,0xf3eaff,"Apps");label(u,162,10,13,0xf3eaff,"Workspaces");
    unsigned long n=st->count>5?5:st->count;
    for(unsigned long i=0;i<n;i++){int x=252+(int)i*30;rect(u,x,7,26,22,11,i==st->workspace?0xffffff:blend(AURORA_PRIMARY,0x14092e,35));char num[8];snprintf(num,sizeof num,"%lu",i+1);label_center(u,x,10,12,i==st->workspace?AURORA_INK:0xffffff,num,26);}
-   if(w>=1150&&strcmp(st->active,"Desktop"))label_fit(u,430,10,13,0xd9c8f5,st->active,w/2-520);
+   for(int i=0;i<st->taskbar_count;i++){int bx,bw;if(!taskbar_button_rect(w,(size_t)st->taskbar_count,(size_t)i,&bx,&bw))break;const struct ui_taskbar_entry*e=&st->taskbar[i];uint32_t bg=e->active?0xffffff:blend(AURORA_PRIMARY,0x14092e,e->minimized?70:35);rect(u,bx,5,bw,26,9,bg);if(e->urgent)rect(u,bx,29,bw,3,1,0xffb84d);if(!draw_app_icon(u,bx+5,8,20,e->icon,bg))rect(u,bx+5,8,20,20,6,AURORA_TONAL);if(bw>=84)label_fit(u,bx+30,10,12,e->active?AURORA_INK:e->minimized?0xb9a8d9:0xffffff,e->title,bw-36);}
+   if(st->taskbar_overflow>0){char more[16];snprintf(more,sizeof more,"+%d",st->taskbar_overflow);label(u,w/2-118,10,12,0xd9c8f5,more);}
    label_center(u,w/2-110,9,14,0xffffff,clock,220);
   }else if(w>=420)label(u,w-270,10,13,0xffffff,clock);
   if(w>=1000)for(int i=0;i<st->sni_count&&i<8;i++){int ix=w-360-26*(st->sni_count-i);if(!draw_app_icon(u,ix,6,24,st->sni_icons[i],blend(AURORA_PRIMARY,0x14092e,60)))rect(u,ix,6,24,24,8,AURORA_TONAL);}

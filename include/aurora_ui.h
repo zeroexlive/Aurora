@@ -40,6 +40,16 @@ typedef struct {
     bool busy;
     bool dnd;
     bool dark;
+    /* Panel taskbar window buttons (current workspace). */
+    int taskbar_count;
+    int taskbar_overflow;
+    struct ui_taskbar_entry {
+        char title[96];
+        char icon[64];
+        bool active;
+        bool minimized;
+        bool urgent;
+    } taskbar[8];
 } ui_state;
 
 aurora_ui *ui_create(Display *d, Window w, int width, int height);
@@ -49,6 +59,15 @@ void ui_set_scale(aurora_ui *u, int percent);
 void ui_destroy(aurora_ui *u);
 /* Drop cached application icons after an icon-theme change. */
 void ui_clear_icon_cache(aurora_ui *u);
+/*
+ * Draw a named theme icon onto an external drawable (desktop
+ * icons over wallpaper). Coordinates/size are logical pixels;
+ * the surface scale applies. False when no PNG icon resolves,
+ * so callers can draw a fallback tile.
+ */
+bool ui_draw_named_icon(aurora_ui *u, Window target, int x, int y,
+                        int size, const char *name,
+                        uint32_t tile_rgb);
 void ui_render(aurora_ui *u, ui_surface surface, const ui_state *state);
 const char *ui_backend(void);
 const char *ui_profile_name(ui_profile p);

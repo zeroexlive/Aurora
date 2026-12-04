@@ -20,6 +20,13 @@ This installs into `~/.local` and does not replace your existing
 desktop. Keep your current session as a fallback; Aurora is
 alpha and a real display-manager login is not yet verified.
 
+Desktop icons come from your Desktop folder (XDG user dirs):
+click to select, double-click to open (folders in Aurora Files,
+files and `.desktop` launchers via `xdg-open`); toggle them in
+Settings → General. The panel has taskbar window buttons for the
+current workspace: click to activate, click the active window to
+minimize it, middle-click to close.
+
 ## Third-party icons, themes, fonts, cursors, wallpapers
 
 `aurora-appearance` installs assets from a directory, a loose

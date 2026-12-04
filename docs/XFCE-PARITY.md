@@ -33,8 +33,8 @@ parity, P2 = goodies/polish, P3 = niche or later.
 | Status | Rows |
 | --- | ---: |
 | Done | 4 |
-| Partial | 97 |
-| Missing | 81 |
+| Partial | 99 |
+| Missing | 79 |
 | External dependency | 4 |
 | Total | 186 |
 
@@ -75,8 +75,8 @@ gradients), desktop icons with settings, right-click menu.
 | Wallpaper image and fit modes | Partial | `platform/x11/wallpaper.c`, PNG and optional JPEG, fill/fit/stretch/center, mode persisted | Image path not chosen in a picker and not persisted as a setting; fresh GitHub clone lacks `assets/wallpaper.png` | P0: wallpaper picker with persisted path |
 | Per-monitor wallpaper | Partial | Per-output desktop surfaces in X11 and Wayland preview | Same image everywhere; no per-output choice | P2: per-output wallpaper setting |
 | Slideshow, solid color, gradient | Missing | Dynamic palette from wallpaper in `core/palette.c` only | No timed rotation, folder source, color or gradient background | P2: slideshow and color modes |
-| Desktop icons | Missing | Desktop surface draws wallpaper and widgets only | No files/folders/devices on desktop, no icon grid | P0: desktop icon layer reading Desktop folder |
-| Desktop icon settings | Missing | None | No show/hide, size, arrange, sort, single/double click options | P1: with desktop icons |
+| Desktop icons | Partial | `core/desktop_icons.c`: Desktop folder (XDG user dirs) grid, folders/files/.desktop launchers, select + double-click open, live rescan on folder change | No drag/drop, rename, delete, device icons, custom positions | P1: desktop icon context menu and drag |
+| Desktop icon settings | Partial | `desktop-icons` on/off in Settings General and `aurora-settings` | No size, arrange, sort, single/double click options | P2: icon size and click options |
 | Desktop context menu | Partial | Basic desktop menu in X11 shell | No create folder/file, paste, display settings, open terminal here | P1: full desktop menu |
 | Desktop widgets | Partial | `platform/x11/widgets.c`: clock, calendar, CPU/RAM/disk/network | Fixed position, dark opaque cards, bitmap text, no weather/media cards as in mockup | P0: bento widget redesign, see UI gap section |
 | Widget editor and layout | Missing | Widgets on/off setting only | No add/remove/move/resize, no per-widget options | P1: widget layout mode |
@@ -92,7 +92,7 @@ clock, systray/statusnotifier, launcher plugins, panel preferences.
 | Top panel | Partial | X11 panel and per-output panels; Wayland panel surface | Fixed layout and height, no panel preferences | P0: panel size/position/autohide settings |
 | Panel customization | Missing | UI scale only | No add/remove/move panels, no length, opacity, background options | P1: panel preferences page |
 | Panel plugin API | Missing | Built-in indicators only | Third parties cannot add panel plugins; no plugin directory or loader | P1: design small plugin protocol or accept built-ins only |
-| Taskbar window buttons | Partial | Dock running grouping, panel active title, Mission Control | No classic tasklist with titles, grouping options, middle-click close, urgent flashing | P0: taskbar mode in panel or dock |
+| Taskbar window buttons | Partial | `platform/x11/taskbar.c`: panel window buttons with icon/title, active/minimized/urgent states, click activate, click-active minimize, middle-click close, overflow count | No grouping options, right-click menu, all-workspaces option, urgent flashing | P1: taskbar context menu and options |
 | Workspace pager | Partial | Panel workspace number/indicator | No miniature pager with window rectangles, no scroll switching setting | P2: pager widget |
 | Clock | Partial | Panel clock X11 and Wayland, widget clock/calendar | No format options, timezone, seconds, date tooltip | P1: clock settings |
 | Calendar popup | Missing | Calendar is a desktop widget only | Clicking clock opens controls, not a calendar | P1: calendar popover from clock |
