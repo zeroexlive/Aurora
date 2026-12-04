@@ -33,8 +33,8 @@ parity, P2 = goodies/polish, P3 = niche or later.
 | Status | Rows |
 | --- | ---: |
 | Done | 4 |
-| Partial | 121 |
-| Missing | 57 |
+| Partial | 122 |
+| Missing | 56 |
 | External dependency | 4 |
 | Total | 186 |
 
@@ -347,7 +347,7 @@ editor, polkit agent from distro, keyring, portals, CUPS printing.
 | Flatpak and Snap | Partial | Desktop entries scanned from XDG dirs | No permissions, portal, update integration | P2: sandbox app support |
 | XDG user directories | Partial | Screenshot dir and conventional places | No localized user-dirs management | P2: user dirs settings |
 | GTK/Qt integration | Partial | Opt-in XSETTINGS, GTK_THEME and XCURSOR_THEME export | Off by default; Qt platform theme, dark preference sync incomplete | P1: portal settings sync |
-| Recent files | Missing | None | No recent documents in launcher or Files | P2: GtkRecent/recently-used support |
+| Recent files | Partial | Recent Files app reads recently-used.xbel, click opens | Not in launcher/Files sidebar yet | P2: sidebar place |
 | Trash specification | Partial | gio trash for delete | No trash info, restore, empty, per-volume trash | P0: full trash implementation |
 
 ## 15. Localization and text

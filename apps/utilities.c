@@ -10,6 +10,7 @@
 #include "design_tokens.h"
 #include "font.h"
 #include "palette.h"
+#include "recent.h"
 #include "ui_scale.h"
 #include "wallpaper.h"
 
@@ -619,6 +620,52 @@ static int run_autostart(void)
     }
 }
 
+/* ---------------- recent files ---------------- */
+
+static int run_recent(void)
+{
+    static char paths[RECENT_MAX][1024];
+    size_t count = recent_scan(paths, RECENT_MAX);
+    open_window("Aurora Recent Files", 640, 560);
+    for (;;) {
+        while (XPending(display)) {
+            XEvent e;
+            XNextEvent(display, &e);
+            if (e.type == ButtonPress) {
+                int y = aurora_logical_px(scale, e.xbutton.y);
+                int row = (y - 84) / 44;
+                if (row >= 0 && (size_t)row < count &&
+                    fork() == 0) {
+                    setsid();
+                    execlp("xdg-open", "xdg-open", paths[row],
+                           (char *)NULL);
+                    _exit(127);
+                }
+            }
+            if (e.type == KeyPress) {
+                KeySym key;
+                XLookupString(&e.xkey, NULL, 0, &key, NULL);
+                if (key == XK_Escape || key == XK_q)
+                    return 0;
+            }
+        }
+        fill(0, 0, win_w, win_h, AURORA_BG);
+        text(24, 44, "Recent Files", AURORA_TEXT, 22);
+        text(24, 68, "Click a file to open it", AURORA_MUTED, 13);
+        if (!count)
+            text(24, 120, "No recent files", AURORA_MUTED, 14);
+        for (size_t i = 0; i < count && i < 10; i++) {
+            int y = 84 + (int)i * 44;
+            const char *base = strrchr(paths[i], '/');
+            fill(20, y, win_w - 40, 38, AURORA_SURFACE);
+            text(36, y + 25, base ? base + 1 : paths[i],
+                 AURORA_TEXT, 15);
+        }
+        XFlush(display);
+        usleep(200000);
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
@@ -633,6 +680,8 @@ int main(int argc, char **argv)
         return run_notes(argc > 2 ? argv[2] : NULL);
     if (!strcmp(argv[1], "tasks"))
         return run_tasks();
+    if (!strcmp(argv[1], "recent"))
+        return run_recent();
     if (!strcmp(argv[1], "autostart"))
         return run_autostart();
     if (!strcmp(argv[1], "calendar"))
