@@ -103,7 +103,16 @@ generic icon names (folder/web-browser/utilities-terminal/
 text-editor/preferences-system) when the theme provides PNGs,
 falling back to coloured tiles (this VM's hicolor theme has no
 generic PNGs, so dock tiles stay coloured here; LibreOffice's
-launcher icon renders). Tray, controls and notifications are
+launcher icon renders). Tray and controls added 2026-12-04: the preview runs the shared
+SNI watcher/host (when GIO is available) and draws tray items in
+the panel before the clock (PNG icon or "*" fallback), click
+sends Activate; clicking the clock area toggles a controls
+layer surface (new SHELL_SURFACE_CONTROLS in the shared model,
+360x460 top-right) showing Wi-Fi/Bluetooth/volume/brightness/
+battery/media state from the shared controls worker, with
+Wi-Fi/Bluetooth/mute row toggles. Verified under sway + a
+private session bus with the fake SNI item registered and
+visible in the panel. Notifications and DBusMenu rendering are
 not in the Wayland surfaces yet.
 
 ## Outputs

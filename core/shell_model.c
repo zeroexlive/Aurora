@@ -15,6 +15,7 @@ const char *shell_surface_name(shell_surface_kind kind) {
     case SHELL_SURFACE_PANEL: return "panel";
     case SHELL_SURFACE_DOCK: return "dock";
     case SHELL_SURFACE_LAUNCHER: return "launcher";
+    case SHELL_SURFACE_CONTROLS: return "controls";
     default: return "unknown";
     }
 }
@@ -72,6 +73,18 @@ shell_surface_layout shell_layout(shell_surface_kind kind,
         l.input = true;
         break;
     }
+    case SHELL_SURFACE_CONTROLS:
+        l.width = scaled(360, scale_percent);
+        l.height = scaled(460, scale_percent);
+        if (l.width > output_width) l.width = output_width;
+        if (l.height > output_height) l.height = output_height;
+        l.x = output_width - l.width - scaled(12, scale_percent);
+        l.y = scaled(SHELL_PANEL_HEIGHT + 8, scale_percent);
+        l.anchor = SHELL_ANCHOR_TOP | SHELL_ANCHOR_RIGHT;
+        l.exclusive_zone = 0;
+        l.keyboard = SHELL_KEYBOARD_ON_DEMAND;
+        l.input = true;
+        break;
     default:
         break;
     }
@@ -89,6 +102,7 @@ int shell_dock_hit(int x, int y, int width, int height) {
 
 void shell_state_init(shell_state *state) {
     state->launcher_open = false;
+    state->controls_open = false;
     state->dock_active = -1;
     state->workspace = 0;
     state->dnd = false;

@@ -21,6 +21,7 @@ typedef enum {
     SHELL_SURFACE_PANEL,
     SHELL_SURFACE_DOCK,
     SHELL_SURFACE_LAUNCHER,
+    SHELL_SURFACE_CONTROLS,
     SHELL_SURFACE_COUNT
 } shell_surface_kind;
 
@@ -50,6 +51,7 @@ typedef struct {
 
 typedef struct {
     bool launcher_open;
+    bool controls_open;
     int dock_active; /* slot index or -1 */
     unsigned workspace;
     bool dnd;
