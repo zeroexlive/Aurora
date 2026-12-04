@@ -20,7 +20,8 @@ This installs into `~/.local` and does not replace your existing
 desktop. Keep your current session as a fallback; Aurora is
 alpha and a real display-manager login is not yet verified.
 
-Settings → Panel controls panel position (top/bottom), dock
+Settings → Panel controls panel position (top by default, or
+bottom; right-clicking the panel also toggles it), dock
 size and autohide, 12h/24h panel clock, and taskbar buttons.
 
 Desktop icons come from your Desktop folder (XDG user dirs):
