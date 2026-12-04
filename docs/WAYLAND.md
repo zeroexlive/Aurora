@@ -112,8 +112,16 @@ layer surface (new SHELL_SURFACE_CONTROLS in the shared model,
 battery/media state from the shared controls worker, with
 Wi-Fi/Bluetooth/mute row toggles. Verified under sway + a
 private session bus with the fake SNI item registered and
-visible in the panel. Notifications and DBusMenu rendering are
-not in the Wayland surfaces yet.
+visible in the panel. Notifications added 2026-12-04: the preview owns
+org.freedesktop.Notifications through the shared store/D-Bus
+service (when GIO is available) and shows a toast layer surface
+(new SHELL_SURFACE_TOAST, 340x86 top-right) with app, summary,
+body and PNG icon for five seconds, honoring DND except for
+critical urgency; click invokes the default action and closes
+unless resident. Verified under sway + private session bus with
+a gdbus Notify call rendered in a screencopy screenshot.
+Notification history and DBusMenu rendering are not in the
+Wayland surfaces yet.
 
 ## Outputs
 

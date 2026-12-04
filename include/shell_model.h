@@ -22,6 +22,7 @@ typedef enum {
     SHELL_SURFACE_DOCK,
     SHELL_SURFACE_LAUNCHER,
     SHELL_SURFACE_CONTROLS,
+    SHELL_SURFACE_TOAST,
     SHELL_SURFACE_COUNT
 } shell_surface_kind;
 

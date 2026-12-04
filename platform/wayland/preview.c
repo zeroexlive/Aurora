@@ -25,6 +25,7 @@
 #include "icons.h"
 #include "sni.h"
 #include "controls.h"
+#include "notifications.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
 #include "wlr-data-control-unstable-v1-client-protocol.h"
@@ -34,7 +35,7 @@ struct layer {struct app *app; struct wl_surface *surface; struct zwlr_layer_sur
 struct app {struct wl_display *display; struct wl_registry *registry; struct wl_compositor *compositor; struct wl_shm *shm; struct zwlr_layer_shell_v1 *shell; struct xdg_wm_base *xdg; struct wl_seat *seat; struct wl_pointer *pointer; struct wl_keyboard *keyboard; uint32_t seat_caps; struct xkb_context *xkb; struct xkb_keymap *keymap; struct xkb_state *xkb_state; uint32_t shell_version,xdg_version; unsigned outputs; int started;
  struct output_info { uint32_t id; struct wl_output *output; int w,h,scale; char name[64]; struct layer bg,panel; int surfaces; } output_info[4]; struct zwlr_data_control_manager_v1 *data_manager; struct zwlr_data_control_device_v1 *data_device; struct zwlr_data_control_source_v1 *data_source; struct zwlr_screencopy_manager_v1 *screencopy; struct layer layers[SHELL_SURFACE_COUNT]; shell_state state; struct layer *pointer_layer; double pointer_x,pointer_y; launch_index index; char query[128]; FT_Library ft; FT_Face face;
  struct image { uint32_t *pixels; unsigned w,h; char key[512]; } wallpaper, icon_cache[16];
- unsigned icon_cache_next; controls ctl; int failed; unsigned pending; size_t bytes;};
+ unsigned icon_cache_next; controls ctl; notification_store notices; uint32_t toast_id; time_t toast_until; int failed; unsigned pending; size_t bytes;};
 static volatile sig_atomic_t stop;
 static int create_layer(struct app *a,unsigned kind);
 static void clipboard_set(struct app *a);
@@ -223,6 +224,18 @@ static void draw_content(struct layer *l,uint32_t *p,unsigned w,unsigned h){
   snprintf(line,sizeof line,"Tray items: %zu",sni_count());
   draw_text(a,p,w,h,24,340,13,aurora_colors.muted,line);
   draw_text(a,p,w,h,24,(int)h-24,12,aurora_colors.muted,"Click Wi-Fi/Bluetooth/Volume rows to toggle");
+ }else if(l->kind==SHELL_SURFACE_TOAST){
+  notice *n=NULL;
+  for(unsigned i=0;i<a->notices.count;i++)
+   if(a->notices.items[i].id==a->toast_id)n=&a->notices.items[i];
+  if(n){
+   struct image *icon=icon_image(a,n->icon);
+   if(icon)blit(icon,p,w,h,12,12,36,36);
+   int x=icon?56:16;
+   draw_text(a,p,w,h,x,28,13,aurora_colors.muted,n->app);
+   draw_text(a,p,w,h,x,52,15,ink,n->summary);
+   draw_text(a,p,w,h,x,74,13,aurora_colors.muted,n->body);
+  }
  }
 }
 static int render(struct layer *l,unsigned w,unsigned h){
@@ -236,7 +249,7 @@ static int render(struct layer *l,unsigned w,unsigned h){
   if(l->kind==0)c=blend(aurora_colors.bg,aurora_colors.primary,(unsigned)(((uint64_t)x*160/w+(uint64_t)y*95/h)));
   else if(l->kind==1){if(y>=h-2)c=aurora_colors.border;else if(x>=10&&x<34&&y>=8&&y<32)c=aurora_colors.primary;}
   else if(l->kind==SHELL_SURFACE_DOCK){unsigned cell=w?x*SHELL_DOCK_SLOTS/w:0;unsigned cw=w/SHELL_DOCK_SLOTS;unsigned dx=cw?x-cell*cw:0;if(cell<SHELL_DOCK_SLOTS&&dx>=10&&dx+10<cw&&y>=8&&y+26<h)c=(int)cell==l->app->state.dock_active?aurora_colors.tonal:(cell%2?aurora_colors.tonal:aurora_colors.primary);}
-  else {if(x>=24&&x+24<w&&y>=24&&y+24<h)c=blend(aurora_colors.surface,aurora_colors.tonal,80);}
+  else if(l->kind==SHELL_SURFACE_LAUNCHER){if(x>=24&&x+24<w&&y>=24&&y+24<h)c=blend(aurora_colors.surface,aurora_colors.tonal,80);}
   p[(size_t)y*w+x]=c|0xff000000;
  }
  draw_content(l,p,w,h);
@@ -312,6 +325,19 @@ static void pointer_button(void *data,struct wl_pointer *pointer,uint32_t serial
   else if(y>=106&&y<146){action=2;value=!a->ctl.state.bluetooth;}
   else if(y>=146&&y<186){action=5;value=!a->ctl.state.mute;}
   if(action>=0)controls_request(&a->ctl,action,value,wl_display_get_fd(a->display));
+ }
+ if(state&&a->pointer_layer&&a->pointer_layer->kind==SHELL_SURFACE_TOAST){
+  notice *n=NULL;
+  for(unsigned i=0;i<a->notices.count;i++)
+   if(a->notices.items[i].id==a->toast_id)n=&a->notices.items[i];
+  printf("toast click %u\n",a->toast_id);fflush(stdout);
+  destroy_layer(a,SHELL_SURFACE_TOAST);
+  if(n&&n->action_count){
+   notification_action_signal(n->id,n->action_ids[0]);
+   if(!n->resident&&notification_close(&a->notices,n->id))
+    notification_signal(n->id,2);
+  }
+  a->toast_id=0;
  }
  if(state&&a->pointer_layer&&a->pointer_layer->kind==SHELL_SURFACE_DOCK&&a->pointer_layer->configured){
   int slot=shell_dock_hit((int)a->pointer_x,(int)a->pointer_y,(int)a->pointer_layer->rendered_w,(int)a->pointer_layer->rendered_h);
@@ -630,7 +656,7 @@ static int create_layer_on(struct app *a,struct layer *l,unsigned kind,unsigned 
  if(zwlr_layer_surface_v1_add_listener(l->role,&listener,l)<0)return -1;
  zwlr_layer_surface_v1_set_size(l->role,kind==SHELL_SURFACE_BACKGROUND||kind==SHELL_SURFACE_PANEL?0u:l->w,kind==SHELL_SURFACE_BACKGROUND?0u:l->h);
  zwlr_layer_surface_v1_set_anchor(l->role,layout.anchor);
- if(kind==SHELL_SURFACE_CONTROLS)zwlr_layer_surface_v1_set_margin(l->role,44,12,0,0);
+ if(kind==SHELL_SURFACE_CONTROLS||kind==SHELL_SURFACE_TOAST)zwlr_layer_surface_v1_set_margin(l->role,44,12,0,0);
  zwlr_layer_surface_v1_set_exclusive_zone(l->role,layout.exclusive_zone);
  if(layout.keyboard==SHELL_KEYBOARD_ON_DEMAND&&a->shell_version>=4)
   zwlr_layer_surface_v1_set_keyboard_interactivity(l->role,ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
@@ -654,7 +680,7 @@ int main(int argc,char **argv){
   if(a.data_device)zwlr_data_control_device_v1_add_listener(a.data_device,&data_device_listener,&a);
  }
  palette_apply(0x9853e7,false);signal(SIGINT,on_signal);signal(SIGTERM,on_signal);
- shell_state_init(&a.state);launch_load(&a.index);load_wallpaper(&a);controls_init(&a.ctl);sni_start();
+ shell_state_init(&a.state);launch_load(&a.index);load_wallpaper(&a);controls_init(&a.ctl);sni_start();notification_start(&a.notices);
  for(unsigned i=0;i<SHELL_SURFACE_LAUNCHER;i++)if(create_layer(&a,i)<0)goto fail;
  a.started=1;
  for(unsigned i=1;i<a.outputs&&i<4;i++){
@@ -674,6 +700,26 @@ int main(int argc,char **argv){
   if(fd.revents&POLLIN){if(wl_display_dispatch(a.display)<0){a.failed=1;break;}}
   if(sni_pump()&&a.layers[SHELL_SURFACE_PANEL].configured)
    render(&a.layers[SHELL_SURFACE_PANEL],a.layers[SHELL_SURFACE_PANEL].rendered_w,a.layers[SHELL_SURFACE_PANEL].rendered_h);
+  notification_pump();
+  {
+   time_t now=time(NULL);
+   notification_expire(&a.notices,now);
+   if(a.notices.incoming){
+    uint32_t id=a.notices.incoming;a.notices.incoming=0;
+    for(unsigned i=0;i<a.notices.count;i++)
+     if(a.notices.items[i].id==id&&a.notices.items[i].active&&
+        (!a.notices.dnd||a.notices.items[i].urgency==2)){
+      if(a.toast_id)destroy_layer(&a,SHELL_SURFACE_TOAST);
+      a.toast_id=id;a.toast_until=now+5;
+      printf("toast %u %s\n",id,a.notices.items[i].summary);fflush(stdout);
+      if(create_layer(&a,SHELL_SURFACE_TOAST)<0){a.failed=1;stop=1;}
+      break;
+     }
+   }
+   if(a.toast_id&&now>=a.toast_until){
+    destroy_layer(&a,SHELL_SURFACE_TOAST);a.toast_id=0;
+   }
+  }
   if(controls_poll(&a.ctl)&&a.state.controls_open&&a.layers[SHELL_SURFACE_CONTROLS].configured)
    render(&a.layers[SHELL_SURFACE_CONTROLS],a.layers[SHELL_SURFACE_CONTROLS].rendered_w,a.layers[SHELL_SURFACE_CONTROLS].rendered_h);
  }

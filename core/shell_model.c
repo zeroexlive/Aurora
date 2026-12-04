@@ -16,6 +16,7 @@ const char *shell_surface_name(shell_surface_kind kind) {
     case SHELL_SURFACE_DOCK: return "dock";
     case SHELL_SURFACE_LAUNCHER: return "launcher";
     case SHELL_SURFACE_CONTROLS: return "controls";
+    case SHELL_SURFACE_TOAST: return "toast";
     default: return "unknown";
     }
 }
@@ -83,6 +84,17 @@ shell_surface_layout shell_layout(shell_surface_kind kind,
         l.anchor = SHELL_ANCHOR_TOP | SHELL_ANCHOR_RIGHT;
         l.exclusive_zone = 0;
         l.keyboard = SHELL_KEYBOARD_ON_DEMAND;
+        l.input = true;
+        break;
+    case SHELL_SURFACE_TOAST:
+        l.width = scaled(340, scale_percent);
+        l.height = scaled(86, scale_percent);
+        if (l.width > output_width) l.width = output_width;
+        l.x = output_width - l.width - scaled(12, scale_percent);
+        l.y = scaled(SHELL_PANEL_HEIGHT + 8, scale_percent);
+        l.anchor = SHELL_ANCHOR_TOP | SHELL_ANCHOR_RIGHT;
+        l.exclusive_zone = 0;
+        l.keyboard = SHELL_KEYBOARD_NONE;
         l.input = true;
         break;
     default:
