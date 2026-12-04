@@ -3,7 +3,7 @@
 #include <math.h>
 #include <ctype.h>
 #include <stdlib.h>
-aurora_palette aurora_colors={0x291e46,0x51416f,0x8e78af,0x211831,0x9853e7,0xd9c8eb,0x241739,0xffffff,0xded1f0};
+aurora_palette aurora_colors={0x291e46,0x51416f,0x8e78af,0x211831,0x8f4ae0,0xd9c8eb,0x241739,0xffffff,0xded1f0};
 static unsigned ch(uint32_t c,int s){return (c>>s)&255;}
 static uint32_t mix(uint32_t a,uint32_t b,unsigned p){uint32_t c=0;for(int s=0;s<=16;s+=8)c|=((ch(a,s)*(100-p)+ch(b,s)*p+50)/100)<<s;return c;}
 static double lin(unsigned c){double x=c/255.0;return x<=0.04045?x/12.92:pow((x+0.055)/1.055,2.4);}

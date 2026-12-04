@@ -46,9 +46,9 @@ test is never counted as passed.
   unproven without a real account password.
 - Rollback beyond uninstall: no versioned backup of a previous
   user-local install; package-manager rollback untested.
-- Accessibility: no screen-reader/AT-SPI support, no
-  high-contrast or reduced-motion verification beyond the
-  existing motion settings.
+- Accessibility: contrast now AA-tested (docs/ACCESSIBILITY.md);
+  still no screen-reader/AT-SPI support, high-contrast theme,
+  or keyboard-only panel/dock/tray path.
 - Long-running session: longest soak is 70 seconds; no
   hour-scale or multi-day session test.
 - Real hardware: ARM verified only under qemu-user with
