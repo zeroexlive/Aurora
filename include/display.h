@@ -58,6 +58,10 @@ int display_scale_percent(int dpi);
  */
 void display_panel_strut(const display_layout *layout, int panel_height,
                          unsigned long strut[12]);
+/* Panel strut for any output, for per-output panels. */
+void display_output_panel_strut(const display_output *output,
+                                int panel_height,
+                                unsigned long strut[12]);
 void display_dock_strut(const display_layout *layout, int dock_width,
                         int dock_height, int bottom_margin,
                         unsigned long strut[12]);

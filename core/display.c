@@ -205,6 +205,21 @@ void display_panel_strut(const display_layout *layout, int panel_height,
     strut[9] = (unsigned long)(primary->x + primary->width - 1);
 }
 
+void display_output_panel_strut(const display_output *output,
+                                int panel_height,
+                                unsigned long strut[12])
+{
+    memset(strut, 0, 12 * sizeof *strut);
+    if (!output || panel_height <= 0)
+        return;
+    int top = output->y + panel_height;
+    if (top < 0)
+        top = 0;
+    strut[2] = (unsigned long)top;
+    strut[8] = (unsigned long)(output->x > 0 ? output->x : 0);
+    strut[9] = (unsigned long)(output->x + output->width - 1);
+}
+
 void display_dock_strut(const display_layout *layout, int dock_width,
                         int dock_height, int bottom_margin,
                         unsigned long strut[12])

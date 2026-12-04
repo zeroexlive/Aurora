@@ -28,6 +28,10 @@ int main(void)
     assert(strut[2] == 36);
     assert(strut[8] == 1280);
     assert(strut[9] == 2559);
+    display_output_panel_strut(&layout.outputs[0], 36, strut);
+    assert(strut[2] == 36);
+    assert(strut[8] == 0);
+    assert(strut[9] == 1279);
     display_dock_strut(&layout, 350, 82, 8, strut);
     assert(strut[3] == 90);
     assert(strut[10] == 1745);

@@ -87,6 +87,7 @@ with tempfile.TemporaryDirectory(prefix="aurora-display-") as tmp:
                                  "aurora-native", "control.sock"), shell)
         status = ctl(env, "status")
         assert "outputs=2" in status, status
+        assert "panels=2" in status, status
         assert "primary=1280x800+1280+0" in status, status
         assert "scale=125" in status, status
 
@@ -100,6 +101,12 @@ with tempfile.TemporaryDirectory(prefix="aurora-display-") as tmp:
                 in dock), dock
         desktop = props(env, "Aurora Desktop")
         assert "x=1280 y=0 width=1280 height=800" in desktop, desktop
+        panel2 = props(env, "Aurora Panel 1")
+        assert "x=0 y=0 width=1280 height=36" in panel2, panel2
+        assert ("_NET_WM_STRUT_PARTIAL=0,0,36,0,0,0,0,0,0,1279,0,0"
+                in panel2), panel2
+        desktop2 = props(env, "Aurora Desktop 1")
+        assert "x=0 y=0 width=1280 height=800" in desktop2, desktop2
     finally:
         for proc in (shell, wm, xvfb):
             if proc and proc.poll() is None:

@@ -146,8 +146,10 @@ under Openbox on a real session is still outstanding.
 - Multi-output, hotplug, DPI scaling, per-monitor struts:
   primary-output anchoring, runtime XRandR discovery, DPI/scale
   reporting, per-monitor strut ranges and 5-second hotplug relayout
-  added 2026-12-04; per-output panels/desktops and full UI scaling
-  remain.
+  added 2026-12-04; per-output desktop/panel surfaces with their own
+  wallpaper rendering, panel struts and click handling added
+  2026-12-04 (dock/launcher/popups stay on the primary output);
+  full UI scaling remains.
 - x86_64, ARM64 and ARMv7 verification on real targets or emulation.
 - Repeatable performance measurement with methodology recorded:
   benchmark harness, Xlib/CUI Xvfb baselines, 60-second idle, mixed
