@@ -32,6 +32,7 @@ typedef struct {
     bool dnd;
     unsigned revision;
     uint32_t incoming;
+    bool history_loading;
 } notification_store;
 
 typedef struct {

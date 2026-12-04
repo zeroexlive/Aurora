@@ -1,4 +1,5 @@
 #include "notifications.h"
+#include "notification_history.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -113,6 +114,8 @@ uint32_t notification_add_full(notification_store *store,
         item->expires = 0;
     store->revision++;
     store->incoming = id;
+    if (!store->history_loading && !replace)
+        notification_history_append(item, now);
     return id;
 }
 
@@ -155,6 +158,7 @@ void notification_clear(notification_store *store)
             notification_signal(store->items[i].id, 2);
     store->count = 0;
     store->revision++;
+    notification_history_clear();
 }
 
 #ifndef AURORA_GIO

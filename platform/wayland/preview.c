@@ -28,6 +28,7 @@
 #include "sni.h"
 #include "controls.h"
 #include "notifications.h"
+#include "notification_history.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
 #include "wlr-data-control-unstable-v1-client-protocol.h"
@@ -734,7 +735,7 @@ int main(int argc,char **argv){
   if(a.data_device)zwlr_data_control_device_v1_add_listener(a.data_device,&data_device_listener,&a);
  }
  palette_apply(0x9853e7,true);signal(SIGINT,on_signal);signal(SIGTERM,on_signal);
- shell_state_init(&a.state);launch_load(&a.index);load_wallpaper(&a);controls_init(&a.ctl);sni_start();notification_start(&a.notices);
+ shell_state_init(&a.state);launch_load(&a.index);load_wallpaper(&a);controls_init(&a.ctl);sni_start();notification_history_load(&a.notices);notification_start(&a.notices);
  for(unsigned i=0;i<SHELL_SURFACE_LAUNCHER;i++)if(create_layer(&a,i)<0)goto fail;
  a.started=1;
  for(unsigned i=1;i<a.outputs&&i<4;i++){

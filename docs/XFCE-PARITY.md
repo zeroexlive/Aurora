@@ -33,8 +33,8 @@ parity, P2 = goodies/polish, P3 = niche or later.
 | Status | Rows |
 | --- | ---: |
 | Done | 4 |
-| Partial | 118 |
-| Missing | 60 |
+| Partial | 119 |
+| Missing | 59 |
 | External dependency | 4 |
 | Total | 186 |
 
@@ -229,7 +229,7 @@ per-application settings, log.
 | Do Not Disturb | Done | DND setting and IPC, critical bypass | No schedule or per-app exceptions | P2: DND schedule |
 | Per-application settings | Missing | None | Cannot mute or configure individual apps | P2: per-app rules |
 | Icon, image, markup handling | Partial | Icon names recorded, markup stripped safely | No image-data pixmaps, no safe markup rendering | P2: image-data support |
-| Persistent history | Missing | History cleared on exit | No log across sessions | P3: optional persistent log |
+| Persistent history | Partial | Bounded private log (200) restored at shell start; clear wipes it; transient excluded | No opt-out setting yet | P3: setting |
 
 ## 9. Power, locker, screensaver
 
