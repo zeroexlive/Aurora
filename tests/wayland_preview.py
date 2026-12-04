@@ -33,7 +33,7 @@ if injector and os.path.exists(injector):
         print(out, err, file=sys.stderr)
         sys.exit(1)
     print(out.strip())
-    for needle in ("pointer enter dock", "pointer button", "keyboard key", "q pressed"):
+    for needle in ("pointer enter dock", "pointer button", "dock slot 0", "launcher open", "keyboard key", "q pressed"):
         if needle not in out:
             print(f"missing {needle!r} in preview log", file=sys.stderr)
             sys.exit(1)

@@ -172,7 +172,8 @@ under Openbox on a real session is still outstanding.
   Generated bindings (vendored wlr-layer-shell + xdg-shell XML,
   wayland-scanner) and layer-shell surfaces verified against sway
   headless 2026-12-04 (`docs/WAYLAND.md`); seat pointer/keyboard input with virtual-input
-  injection verified 2026-12-04; shared shell model and portals remain.
+  injection and shared shell model (geometry/state/hit testing,
+  launcher surface) verified 2026-12-04; portals remain.
 - Explicitly supported compositor, or Wayland stays experimental:
   wlroots-based compositors only for the preview; Weston/cage/GNOME/
   KDE lack layer-shell, so Wayland remains experimental.

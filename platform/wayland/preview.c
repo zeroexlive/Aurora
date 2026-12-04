@@ -14,12 +14,15 @@
 #include <poll.h>
 #include <xkbcommon/xkbcommon.h>
 #include "palette.h"
+#include "shell_model.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
 struct app;
 struct layer {struct app *app; struct wl_surface *surface; struct zwlr_layer_surface_v1 *role; unsigned kind,w,h,rendered_w,rendered_h; int configured,active;};
-struct app {struct wl_display *display; struct wl_registry *registry; struct wl_compositor *compositor; struct wl_shm *shm; struct zwlr_layer_shell_v1 *shell; struct xdg_wm_base *xdg; struct wl_seat *seat; struct wl_pointer *pointer; struct wl_keyboard *keyboard; uint32_t seat_caps; struct xkb_context *xkb; struct xkb_keymap *keymap; struct xkb_state *xkb_state; uint32_t shell_version,xdg_version; unsigned outputs; struct layer layers[3]; int failed; unsigned pending; size_t bytes;};
+struct app {struct wl_display *display; struct wl_registry *registry; struct wl_compositor *compositor; struct wl_shm *shm; struct zwlr_layer_shell_v1 *shell; struct xdg_wm_base *xdg; struct wl_seat *seat; struct wl_pointer *pointer; struct wl_keyboard *keyboard; uint32_t seat_caps; struct xkb_context *xkb; struct xkb_keymap *keymap; struct xkb_state *xkb_state; uint32_t shell_version,xdg_version; unsigned outputs; struct layer layers[SHELL_SURFACE_COUNT]; shell_state state; struct layer *pointer_layer; double pointer_x,pointer_y; int failed; unsigned pending; size_t bytes;};
 static volatile sig_atomic_t stop;
+static int create_layer(struct app *a,unsigned kind);
+static void destroy_layer(struct app *a,unsigned kind);
 static void on_signal(int sig){(void)sig;stop=1;}
 struct allocation {struct app *app; size_t bytes;};
 static void buffer_release(void *data,struct wl_buffer *buffer){struct allocation *b=data;b->app->pending--;b->app->bytes-=b->bytes;free(b);wl_buffer_destroy(buffer);}
@@ -35,7 +38,8 @@ static int render(struct layer *l,unsigned w,unsigned h){
   uint32_t c=aurora_colors.surface;
   if(l->kind==0)c=blend(aurora_colors.bg,aurora_colors.primary,(unsigned)(((uint64_t)x*160/w+(uint64_t)y*95/h)));
   else if(l->kind==1){if(y>=h-2)c=aurora_colors.border;else if(x>=10&&x<34&&y>=8&&y<32)c=aurora_colors.primary;}
-  else {unsigned cell=x/64,dx=x%64;if(cell<5&&dx>=10&&dx<54&&y>=9&&y<49)c=l->active?aurora_colors.tonal:(cell%2?aurora_colors.tonal:aurora_colors.primary);}
+  else if(l->kind==SHELL_SURFACE_DOCK){unsigned cell=w?x*SHELL_DOCK_SLOTS/w:0;unsigned cw=w/SHELL_DOCK_SLOTS;unsigned dx=cw?x-cell*cw:0;if(cell<SHELL_DOCK_SLOTS&&dx>=10&&dx+10<cw&&y>=12&&y+12<h)c=(int)cell==l->app->state.dock_active?aurora_colors.tonal:(cell%2?aurora_colors.tonal:aurora_colors.primary);}
+  else {if(x>=24&&x+24<w&&y>=24&&y+24<h)c=aurora_colors.tonal;}
   p[(size_t)y*w+x]=c|0xff000000;
  }
  struct wl_shm_pool *pool=wl_shm_create_pool(l->app->shm,fd,(int32_t)len);
@@ -64,27 +68,35 @@ static void xdg_ping(void *data,struct xdg_wm_base *xdg,uint32_t serial){(void)d
 static const struct xdg_wm_base_listener xdg_listener={.ping=xdg_ping};
 
 static struct layer *layer_for(struct app *a,struct wl_surface *surface){
- for(unsigned i=0;i<3;i++)if(a->layers[i].surface==surface)return &a->layers[i];
+ for(unsigned i=0;i<SHELL_SURFACE_COUNT;i++)if(a->layers[i].surface==surface)return &a->layers[i];
  return NULL;
 }
-static const char *kind_name(unsigned kind){return kind==0?"background":kind==1?"panel":"dock";}
+static const char *kind_name(unsigned kind){return shell_surface_name((shell_surface_kind)kind);}
 static void pointer_enter(void *data,struct wl_pointer *pointer,uint32_t serial,struct wl_surface *surface,wl_fixed_t x,wl_fixed_t y){
  (void)pointer;(void)serial;struct layer *l=layer_for(data,surface);
- printf("pointer enter %s %.1f,%.1f\n",l?kind_name(l->kind):"unknown",wl_fixed_to_double(x),wl_fixed_to_double(y));fflush(stdout);
+ struct app *a=data;a->pointer_layer=l;a->pointer_x=wl_fixed_to_double(x);a->pointer_y=wl_fixed_to_double(y);
+ printf("pointer enter %s %.1f,%.1f\n",l?kind_name(l->kind):"unknown",a->pointer_x,a->pointer_y);fflush(stdout);
 }
 static void pointer_leave(void *data,struct wl_pointer *pointer,uint32_t serial,struct wl_surface *surface){
  (void)pointer;(void)serial;struct layer *l=layer_for(data,surface);
  printf("pointer leave %s\n",l?kind_name(l->kind):"unknown");fflush(stdout);
 }
 static void pointer_motion(void *data,struct wl_pointer *pointer,uint32_t time,wl_fixed_t x,wl_fixed_t y){
- (void)data;(void)pointer;(void)time;(void)x;(void)y;
+ struct app *a=data;(void)pointer;(void)time;a->pointer_x=wl_fixed_to_double(x);a->pointer_y=wl_fixed_to_double(y);
 }
 static void pointer_button(void *data,struct wl_pointer *pointer,uint32_t serial,uint32_t time,uint32_t button,uint32_t state){
  (void)pointer;(void)serial;(void)time;struct app *a=data;
  printf("pointer button %u %s\n",button,state?"pressed":"released");fflush(stdout);
- if(state&&a->layers[2].configured){
-  a->layers[2].active=!a->layers[2].active;
-  if(render(&a->layers[2],a->layers[2].rendered_w,a->layers[2].rendered_h)<0){a->failed=1;stop=1;}
+ if(state&&a->pointer_layer&&a->pointer_layer->kind==SHELL_SURFACE_DOCK&&a->pointer_layer->configured){
+  int slot=shell_dock_hit((int)a->pointer_x,(int)a->pointer_y,(int)a->pointer_layer->rendered_w,(int)a->pointer_layer->rendered_h);
+  printf("dock slot %d\n",slot);fflush(stdout);
+  bool toggled=shell_state_dock_activate(&a->state,slot);
+  if(render(a->pointer_layer,a->pointer_layer->rendered_w,a->pointer_layer->rendered_h)<0){a->failed=1;stop=1;}
+  if(toggled){
+   printf("launcher %s\n",a->state.launcher_open?"open":"closed");fflush(stdout);
+   if(a->state.launcher_open){if(create_layer(a,SHELL_SURFACE_LAUNCHER)<0){a->failed=1;stop=1;}}
+   else destroy_layer(a,SHELL_SURFACE_LAUNCHER);
+  }
  }
 }
 static void pointer_axis(void *data,struct wl_pointer *pointer,uint32_t time,uint32_t axis,wl_fixed_t value){
@@ -159,18 +171,29 @@ static void global(void *data,struct wl_registry *r,uint32_t name,const char *if
 }
 static void removed(void *data,struct wl_registry *r,uint32_t name){(void)data;(void)r;(void)name;}
 static const struct wl_registry_listener registry_listener={global,removed};
+static void destroy_layer(struct app *a,unsigned kind){
+ struct layer *l=&a->layers[kind];
+ if(l->role)zwlr_layer_surface_v1_destroy(l->role);
+ if(l->surface)wl_surface_destroy(l->surface);
+ l->role=NULL;l->surface=NULL;l->configured=0;l->rendered_w=l->rendered_h=0;
+ if(a->pointer_layer==l)a->pointer_layer=NULL;
+ wl_display_flush(a->display);
+}
 static int create_layer(struct app *a,unsigned kind){
- struct layer *l=&a->layers[kind];l->app=a;l->kind=kind;l->w=kind==2?320:640;l->h=kind==0?480:kind==1?40:58;
+ struct layer *l=&a->layers[kind];l->app=a;l->kind=kind;
+ /* Output size is not tracked yet; model layout at a nominal
+  * 1280x800 gives surface sizes, anchors and zones. */
+ shell_surface_layout layout=shell_layout((shell_surface_kind)kind,1280,800,100);
+ l->w=(unsigned)layout.width;l->h=(unsigned)layout.height;
  l->surface=wl_compositor_create_surface(a->compositor);if(!l->surface)return -1;
- l->role=zwlr_layer_shell_v1_get_layer_surface(a->shell,l->surface,NULL,kind==0?ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND:ZWLR_LAYER_SHELL_V1_LAYER_TOP,"aurora-preview");if(!l->role)return -1;
+ l->role=zwlr_layer_shell_v1_get_layer_surface(a->shell,l->surface,NULL,kind==SHELL_SURFACE_BACKGROUND?ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND:ZWLR_LAYER_SHELL_V1_LAYER_TOP,"aurora-preview");if(!l->role)return -1;
  if(zwlr_layer_surface_v1_add_listener(l->role,&listener,l)<0)return -1;
- zwlr_layer_surface_v1_set_size(l->role,kind==2?320u:0u,kind==0?0u:l->h);
- zwlr_layer_surface_v1_set_anchor(l->role,kind==0?15u:kind==1?13u:2u);
- zwlr_layer_surface_v1_set_exclusive_zone(l->role,kind==0?-1:kind==1?40:0);
- if(kind==2&&a->shell_version>=4)
+ zwlr_layer_surface_v1_set_size(l->role,kind==SHELL_SURFACE_BACKGROUND||kind==SHELL_SURFACE_PANEL?0u:l->w,kind==SHELL_SURFACE_BACKGROUND?0u:l->h);
+ zwlr_layer_surface_v1_set_anchor(l->role,layout.anchor);
+ zwlr_layer_surface_v1_set_exclusive_zone(l->role,layout.exclusive_zone);
+ if(layout.keyboard==SHELL_KEYBOARD_ON_DEMAND&&a->shell_version>=4)
   zwlr_layer_surface_v1_set_keyboard_interactivity(l->role,ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
- if(kind==0){
-  /* Background never intercepts input. */
+ if(!layout.input){
   struct wl_region *region=wl_compositor_create_region(a->compositor);if(!region)return -1;
   wl_surface_set_input_region(l->surface,region);wl_region_destroy(region);
  }
@@ -183,7 +206,8 @@ int main(int argc,char **argv){
  if(!a.compositor||!a.shm||!a.shell){fprintf(stderr,"Required compositor, SHM or layer-shell global missing (compositor=%d shm=%d layer-shell=%d xdg=%d seat=%d outputs=%u); a wlroots-based compositor is required\n",!!a.compositor,!!a.shm,!!a.shell,!!a.xdg,!!a.seat,a.outputs);goto fail;}
  if(probe){printf("Wayland compositor, SHM and layer-shell available layer-shell-v%u xdg-wm-base-v%u seat=%d seat-caps=%u outputs=%u\n",a.shell_version,a.xdg_version,!!a.seat,a.seat_caps,a.outputs);wl_display_disconnect(a.display);return 0;}
  palette_apply(0x9853e7,false);signal(SIGINT,on_signal);signal(SIGTERM,on_signal);
- for(unsigned i=0;i<3;i++)if(create_layer(&a,i)<0)goto fail;
+ shell_state_init(&a.state);
+ for(unsigned i=0;i<SHELL_SURFACE_LAUNCHER;i++)if(create_layer(&a,i)<0)goto fail;
  while(!stop){
   if(wl_display_dispatch_pending(a.display)<0){a.failed=1;break;}
   if(stop)break;
@@ -195,7 +219,7 @@ int main(int argc,char **argv){
   if(fd.revents&(POLLERR|POLLHUP|POLLNVAL)){a.failed=1;break;}
   if(fd.revents&POLLIN){if(wl_display_dispatch(a.display)<0){a.failed=1;break;}}
  }
- for(unsigned i=0;i<3;i++){struct layer *l=&a.layers[i];if(l->role)zwlr_layer_surface_v1_destroy(l->role);if(l->surface)wl_surface_destroy(l->surface);}
+ for(unsigned i=0;i<SHELL_SURFACE_COUNT;i++)destroy_layer(&a,i);
  wl_display_flush(a.display);wl_display_disconnect(a.display);return a.failed?1:0;
  fail:wl_display_disconnect(a.display);return 1;
 }

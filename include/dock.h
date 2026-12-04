@@ -4,10 +4,11 @@
 #include <X11/Xlib.h>
 #include <stdbool.h>
 #include "launcher.h"
+#include "shell_model.h"
 
-#define DOCK_COUNT 5
-#define DOCK_WIDTH 350
-#define DOCK_HEIGHT 82
+#define DOCK_COUNT SHELL_DOCK_SLOTS
+#define DOCK_WIDTH SHELL_DOCK_WIDTH
+#define DOCK_HEIGHT SHELL_DOCK_HEIGHT
 #define DOCK_GROUP_MAX 8
 
 extern const char *const dock_names[DOCK_COUNT];

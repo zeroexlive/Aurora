@@ -40,6 +40,19 @@ The previous hand-written wire-interface subset is gone. If
 `wayland-scanner` or wayland-client development files are missing,
 CMake skips the preview with a status message.
 
+## Shared shell model
+
+`include/shell_model.h` / `core/shell_model.c` hold surface kinds,
+layout (size/anchor/exclusive zone/keyboard mode/input policy),
+dock hit testing and shell state with no X11 or Wayland types.
+The Wayland preview builds its background/panel/dock/launcher
+surfaces from the model (real Aurora geometry: 36px panel,
+350x82 dock), dock slot 0 toggles a launcher layer surface, and
+the X11 side takes its dock/panel constants from the same model
+(`include/dock.h`, `include/design_tokens.h`). Unit coverage:
+CTest `shell-model`. Output size is not tracked yet, so the
+preview lays out at a nominal 1280x800.
+
 ## Bug found by real-compositor testing
 
 Sway sends repeated layer-surface configures at the same size.
@@ -78,9 +91,9 @@ a pass.
 
 ## Remaining for 0.26
 
-- Shared shell model without X11 types leaking in: the preview
-  still renders its own placeholder surfaces instead of the real
-  panel/dock/launcher model.
+- Real panel/dock/launcher content: surfaces use the shared
+  model geometry/state but still render placeholder patterns
+  instead of apps, clock, tray and search.
 - Real-device input: cursor rendering, touch, gestures, key repeat.
 - Portals for clipboard/screenshot; data-control or portal
   clipboard, screencopy or portal screenshot.

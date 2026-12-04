@@ -54,8 +54,8 @@ int main(void) {
     struct zwlr_virtual_pointer_v1 *pointer =
         zwlr_virtual_pointer_manager_v1_create_virtual_pointer(
             a.pointer_manager, a.seat);
-    /* Dock: 320x58 anchored bottom-center of a 1280x800 output. */
-    zwlr_virtual_pointer_v1_motion_absolute(pointer, 0, 640, 770, 1280, 800);
+    /* Dock slot 0: 350x82 dock anchored bottom-center of 1280x800. */
+    zwlr_virtual_pointer_v1_motion_absolute(pointer, 0, 500, 750, 1280, 800);
     zwlr_virtual_pointer_v1_frame(pointer);
     wl_display_roundtrip(a.display);
     usleep(200000);
