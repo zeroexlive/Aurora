@@ -56,6 +56,7 @@ typedef struct {
 } shell_state;
 
 const char *shell_surface_name(shell_surface_kind kind);
+extern const char *const shell_dock_names[SHELL_DOCK_SLOTS];
 /* Layout one surface on an output of the given logical size.
  * scale_percent is the UI scale bucket (100 = unscaled). */
 shell_surface_layout shell_layout(shell_surface_kind kind,

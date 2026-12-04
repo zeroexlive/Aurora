@@ -11,7 +11,7 @@
 #define DOCK_HEIGHT SHELL_DOCK_HEIGHT
 #define DOCK_GROUP_MAX 8
 
-extern const char *const dock_names[DOCK_COUNT];
+extern const char *const *const dock_names;
 
 int dock_hit(int x, int y);
 /* Default-slot window scan by known WM_CLASS values. */

@@ -8,8 +8,7 @@
 #include <strings.h>
 #include <unistd.h>
 
-const char *const dock_names[DOCK_COUNT] = {
-    "Files", "Browser", "Terminal", "Editor", "Settings"};
+const char *const *const dock_names = shell_dock_names;
 
 static const char *const classes[DOCK_COUNT][7] = {
     {"AuroraFiles", "Thunar", "org.gnome.Nautilus", "nautilus",

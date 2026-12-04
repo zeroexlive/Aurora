@@ -12,9 +12,15 @@
 #include <signal.h>
 #include <errno.h>
 #include <poll.h>
+#include <time.h>
+#include <ft2build.h>
+#include FT_FREETYPE_H
+#include <fontconfig/fontconfig.h>
 #include <xkbcommon/xkbcommon.h>
 #include "palette.h"
 #include "shell_model.h"
+#include "launcher.h"
+#include "text.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
 #include "wlr-data-control-unstable-v1-client-protocol.h"
@@ -22,7 +28,7 @@
 struct app;
 struct layer {struct app *app; struct wl_surface *surface; struct zwlr_layer_surface_v1 *role; unsigned kind,w,h,rendered_w,rendered_h; int configured,active;};
 struct app {struct wl_display *display; struct wl_registry *registry; struct wl_compositor *compositor; struct wl_shm *shm; struct zwlr_layer_shell_v1 *shell; struct xdg_wm_base *xdg; struct wl_seat *seat; struct wl_pointer *pointer; struct wl_keyboard *keyboard; uint32_t seat_caps; struct xkb_context *xkb; struct xkb_keymap *keymap; struct xkb_state *xkb_state; uint32_t shell_version,xdg_version; unsigned outputs; int started;
- struct output_info { uint32_t id; struct wl_output *output; int w,h,scale; char name[64]; struct layer bg,panel; int surfaces; } output_info[4]; struct zwlr_data_control_manager_v1 *data_manager; struct zwlr_data_control_device_v1 *data_device; struct zwlr_data_control_source_v1 *data_source; struct zwlr_screencopy_manager_v1 *screencopy; struct layer layers[SHELL_SURFACE_COUNT]; shell_state state; struct layer *pointer_layer; double pointer_x,pointer_y; int failed; unsigned pending; size_t bytes;};
+ struct output_info { uint32_t id; struct wl_output *output; int w,h,scale; char name[64]; struct layer bg,panel; int surfaces; } output_info[4]; struct zwlr_data_control_manager_v1 *data_manager; struct zwlr_data_control_device_v1 *data_device; struct zwlr_data_control_source_v1 *data_source; struct zwlr_screencopy_manager_v1 *screencopy; struct layer layers[SHELL_SURFACE_COUNT]; shell_state state; struct layer *pointer_layer; double pointer_x,pointer_y; launch_index index; char query[128]; FT_Library ft; FT_Face face; int failed; unsigned pending; size_t bytes;};
 static volatile sig_atomic_t stop;
 static int create_layer(struct app *a,unsigned kind);
 static void clipboard_set(struct app *a);
@@ -34,6 +40,74 @@ struct allocation {struct app *app; size_t bytes;};
 static void buffer_release(void *data,struct wl_buffer *buffer){struct allocation *b=data;b->app->pending--;b->app->bytes-=b->bytes;free(b);wl_buffer_destroy(buffer);}
 static const struct wl_buffer_listener buffer_listener={.release=buffer_release};
 static uint32_t blend(uint32_t a,uint32_t b,unsigned k){uint32_t c=0xff000000;for(unsigned s=0;s<24;s+=8)c|=((((a>>s)&255)*(255-k)+((b>>s)&255)*k)/255)<<s;return c;}
+
+static int text_width(struct app *a,const char *text,int size);
+static void draw_text(struct app *a,uint32_t *p,unsigned w,unsigned h,int x,int y,int size,uint32_t color,const char *text){
+ if(!a->face){
+  if(FT_Init_FreeType(&a->ft))return;
+  FcInit();
+  FcPattern *pat=FcNameParse((const FcChar8*)"sans");
+  FcConfigSubstitute(NULL,pat,FcMatchPattern);FcDefaultSubstitute(pat);
+  FcResult result;FcPattern *match=FcFontMatch(NULL,pat,&result);
+  FcChar8 *file=NULL;
+  if(match&&FcPatternGetString(match,FC_FILE,0,&file)==FcResultMatch)
+   FT_New_Face(a->ft,(const char*)file,0,&a->face);
+  if(match)FcPatternDestroy(match);
+  FcPatternDestroy(pat);
+  if(!a->face)return;
+ }
+ FT_Set_Pixel_Sizes(a->face,0,(FT_UInt)size);
+ int pen=x;
+ for(const unsigned char *t=(const unsigned char*)text;*t;t++){
+  if(FT_Load_Char(a->face,*t,FT_LOAD_RENDER))continue;
+  FT_GlyphSlot g=a->face->glyph;
+  for(unsigned row=0;row<g->bitmap.rows;row++)for(unsigned col=0;col<g->bitmap.width;col++){
+   int px=pen+g->bitmap_left+(int)col,py=y-g->bitmap_top+(int)row;
+   if(px<0||py<0||px>=(int)w||py>=(int)h)continue;
+   unsigned alpha=g->bitmap.buffer[row*g->bitmap.pitch+col];
+   if(!alpha)continue;
+   uint32_t dst=p[(size_t)py*w+px];
+   p[(size_t)py*w+px]=blend(dst,color,alpha)|0xff000000;
+  }
+  pen+=(int)(g->advance.x>>6);
+ }
+}
+static int text_width(struct app *a,const char *text,int size){
+ (void)a;(void)size;
+ return (int)strlen(text)*size*3/5;
+}
+static void draw_content(struct layer *l,uint32_t *p,unsigned w,unsigned h){
+ struct app *a=l->app;
+ uint32_t ink=aurora_colors.text;
+ if(l->kind==SHELL_SURFACE_PANEL){
+  draw_text(a,p,w,h,44,24,15,ink,"Aurora");
+  char clock[64];time_t now=time(NULL);struct tm tmv;
+  if(localtime_r(&now,&tmv)&&strftime(clock,sizeof clock,"%a %d %b  %H:%M",&tmv))
+   draw_text(a,p,w,h,(int)w-text_width(a,clock,15)-16,24,15,ink,clock);
+  char ws[16];snprintf(ws,sizeof ws,"%u",a->state.workspace+1);
+  draw_text(a,p,w,h,(int)w/2-4,24,15,ink,ws);
+ }else if(l->kind==SHELL_SURFACE_DOCK){
+  unsigned cw=w/SHELL_DOCK_SLOTS;
+  for(unsigned i=0;i<SHELL_DOCK_SLOTS;i++){
+   const char *name=shell_dock_names[i];
+   int x=(int)(i*cw)+(int)cw/2-text_width(a,name,10)/2;
+   draw_text(a,p,w,h,x,(int)h-6,10,ink,name);
+  }
+ }else if(l->kind==SHELL_SURFACE_LAUNCHER){
+  draw_text(a,p,w,h,28,42,20,ink,"Applications");
+  char search[160];snprintf(search,sizeof search,"Search: %s",a->query);
+  draw_text(a,p,w,h,28,78,15,ink,search);
+  const launch_app *items[12]={0};
+  size_t n=launch_search(&a->index,a->query,items,12,0);
+  for(size_t i=0;i<n&&items[i];i++){
+   int x=28+(int)(i%3)*((int)w-56)/3,y=120+(int)(i/3)*64;
+   if(items[i]->name)draw_text(a,p,w,h,x,y,15,ink,items[i]->name);
+   if(items[i]->category)draw_text(a,p,w,h,x,y+22,12,aurora_colors.muted,items[i]->category);
+  }
+  char count[64];snprintf(count,sizeof count,"%zu apps",launch_search(&a->index,a->query,NULL,0,0));
+  draw_text(a,p,w,h,28,(int)h-20,12,aurora_colors.muted,count);
+ }
+}
 static int render(struct layer *l,unsigned w,unsigned h){
  if(!w||!h||w>8192||h>8192||(uint64_t)w*h>16000000||l->app->pending>=12)return -1;
  size_t len=(size_t)w*h*4; if(len>128u*1024u*1024u-l->app->bytes)return -1;
@@ -44,10 +118,11 @@ static int render(struct layer *l,unsigned w,unsigned h){
   uint32_t c=aurora_colors.surface;
   if(l->kind==0)c=blend(aurora_colors.bg,aurora_colors.primary,(unsigned)(((uint64_t)x*160/w+(uint64_t)y*95/h)));
   else if(l->kind==1){if(y>=h-2)c=aurora_colors.border;else if(x>=10&&x<34&&y>=8&&y<32)c=aurora_colors.primary;}
-  else if(l->kind==SHELL_SURFACE_DOCK){unsigned cell=w?x*SHELL_DOCK_SLOTS/w:0;unsigned cw=w/SHELL_DOCK_SLOTS;unsigned dx=cw?x-cell*cw:0;if(cell<SHELL_DOCK_SLOTS&&dx>=10&&dx+10<cw&&y>=12&&y+12<h)c=(int)cell==l->app->state.dock_active?aurora_colors.tonal:(cell%2?aurora_colors.tonal:aurora_colors.primary);}
+  else if(l->kind==SHELL_SURFACE_DOCK){unsigned cell=w?x*SHELL_DOCK_SLOTS/w:0;unsigned cw=w/SHELL_DOCK_SLOTS;unsigned dx=cw?x-cell*cw:0;if(cell<SHELL_DOCK_SLOTS&&dx>=10&&dx+10<cw&&y>=8&&y+26<h)c=(int)cell==l->app->state.dock_active?aurora_colors.tonal:(cell%2?aurora_colors.tonal:aurora_colors.primary);}
   else {if(x>=24&&x+24<w&&y>=24&&y+24<h)c=aurora_colors.tonal;}
   p[(size_t)y*w+x]=c|0xff000000;
  }
+ draw_content(l,p,w,h);
  struct wl_shm_pool *pool=wl_shm_create_pool(l->app->shm,fd,(int32_t)len);
  struct wl_buffer *buf=pool?wl_shm_pool_create_buffer(pool,0,(int32_t)w,(int32_t)h,(int32_t)(w*4),WL_SHM_FORMAT_XRGB8888):NULL;
  if(pool)wl_shm_pool_destroy(pool);
@@ -145,8 +220,22 @@ static void keyboard_key(void *data,struct wl_keyboard *keyboard,uint32_t serial
  xkb_keysym_t sym=a->xkb_state?xkb_state_key_get_one_sym(a->xkb_state,key+8):XKB_KEY_NoSymbol;
  char name[64];xkb_keysym_get_name(sym,name,sizeof name);
  printf("keyboard key %u %s %s\n",key,name,state?"pressed":"released");fflush(stdout);
- if(state&&(sym==XKB_KEY_q||sym==XKB_KEY_Escape))stop=1;
- if(state&&sym==XKB_KEY_c)clipboard_set(a);
+ if(state&&(sym==XKB_KEY_Escape||(sym==XKB_KEY_q&&!a->state.launcher_open)))stop=1;
+ if(state&&sym==XKB_KEY_c&&!a->state.launcher_open)clipboard_set(a);
+ if(state&&a->state.launcher_open){
+  char utf8[16];int n=xkb_state_key_get_utf8(a->xkb_state,key+8,utf8,sizeof utf8);
+  int changed=0;
+  if(sym==XKB_KEY_BackSpace)changed=text_backspace(a->query);
+  else if(sym==XKB_KEY_Return){
+   const launch_app *items[1]={0};
+   if(launch_search(&a->index,a->query,items,1,0)&&items[0]){
+    printf("launcher launch %s\n",items[0]->name?items[0]->name:"?");fflush(stdout);
+    launch_run(items[0],wl_display_get_fd(a->display));
+   }
+  }else if(n>0&&utf8[0]>=' ')changed=text_append(a->query,sizeof a->query,utf8,(size_t)n);
+  if(changed&&a->layers[SHELL_SURFACE_LAUNCHER].configured)
+   render(&a->layers[SHELL_SURFACE_LAUNCHER],a->layers[SHELL_SURFACE_LAUNCHER].rendered_w,a->layers[SHELL_SURFACE_LAUNCHER].rendered_h);
+ }
 }
 static void keyboard_modifiers(void *data,struct wl_keyboard *keyboard,uint32_t serial,uint32_t depressed,uint32_t latched,uint32_t locked,uint32_t group){
  (void)keyboard;(void)serial;struct app *a=data;
@@ -423,7 +512,7 @@ int main(int argc,char **argv){
   if(a.data_device)zwlr_data_control_device_v1_add_listener(a.data_device,&data_device_listener,&a);
  }
  palette_apply(0x9853e7,false);signal(SIGINT,on_signal);signal(SIGTERM,on_signal);
- shell_state_init(&a.state);
+ shell_state_init(&a.state);launch_load(&a.index);
  for(unsigned i=0;i<SHELL_SURFACE_LAUNCHER;i++)if(create_layer(&a,i)<0)goto fail;
  a.started=1;
  for(unsigned i=1;i<a.outputs&&i<4;i++){

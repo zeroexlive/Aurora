@@ -1,5 +1,8 @@
 #include "shell_model.h"
 
+const char *const shell_dock_names[SHELL_DOCK_SLOTS] = {
+    "Files", "Browser", "Terminal", "Editor", "Settings"};
+
 static int scaled(int value, int scale_percent) {
     if (scale_percent < 100) scale_percent = 100;
     if (scale_percent > 250) scale_percent = 250;

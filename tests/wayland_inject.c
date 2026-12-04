@@ -116,10 +116,10 @@ int main(void) {
                                    fileno(f), (uint32_t)size);
     wl_display_roundtrip(a.display);
     usleep(200000);
-    zwp_virtual_keyboard_v1_key(keyboard, 0, 16, 1); /* KEY_Q */
+    zwp_virtual_keyboard_v1_key(keyboard, 0, 1, 1); /* KEY_ESC */
     wl_display_roundtrip(a.display);
     usleep(200000);
-    zwp_virtual_keyboard_v1_key(keyboard, 0, 16, 0);
+    zwp_virtual_keyboard_v1_key(keyboard, 0, 1, 0);
     wl_display_roundtrip(a.display);
     usleep(300000);
     fclose(f);
@@ -129,6 +129,6 @@ int main(void) {
     zwp_virtual_keyboard_v1_destroy(keyboard);
     zwlr_virtual_pointer_v1_destroy(pointer);
     wl_display_disconnect(a.display);
-    puts("injected pointer click and q key");
+    puts("injected pointer click and escape key");
     return 0;
 }

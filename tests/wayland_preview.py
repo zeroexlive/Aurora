@@ -23,17 +23,17 @@ if injector and os.path.exists(injector):
         print(inj.stderr.strip(), file=sys.stderr)
         proc.terminate()
         sys.exit(1)
-    # Injected click focuses the dock; injected 'q' quits the preview.
+    # Injected click focuses the dock; injected Escape quits the preview.
     try:
         out, err = proc.communicate(timeout=5)
     except subprocess.TimeoutExpired:
         proc.terminate()
         out, err = proc.communicate(timeout=5)
-        print("preview did not quit on injected q", file=sys.stderr)
+        print("preview did not quit on injected Escape", file=sys.stderr)
         print(out, err, file=sys.stderr)
         sys.exit(1)
     print(out.strip())
-    for needle in ("pointer enter dock", "pointer button", "dock slot 0", "launcher open", "clipboard selection: aurora-clipboard-test", "keyboard key", "q pressed"):
+    for needle in ("pointer enter dock", "pointer button", "dock slot 0", "launcher open", "clipboard selection: aurora-clipboard-test", "keyboard key", "Escape pressed"):
         if needle not in out:
             print(f"missing {needle!r} in preview log", file=sys.stderr)
             sys.exit(1)

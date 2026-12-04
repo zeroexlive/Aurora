@@ -80,6 +80,21 @@ quit the preview cleanly. Note `seat-caps=0` in `--probe` output
 on headless sway: no physical devices exist until a virtual
 device is created, so capabilities arrive later.
 
+## Surface content
+
+Real content added 2026-12-04: text is rendered into the SHM
+buffers with FreeType/fontconfig (sans). The panel shows
+"Aurora", the workspace number and a live clock; dock tiles are
+labelled from the shared shell model (`shell_dock_names`, also
+used by the X11 dock); the launcher lists real desktop entries
+from the shared launcher index with categories and count,
+typing edits the search query (Backspace works, Enter launches
+the first match through the same `gio launch` path as X11,
+Escape closes/quits). Verified under sway headless including a
+screencopy screenshot showing panel clock and dock labels.
+Icons, tray, controls, notifications and the wallpaper image
+are not in the Wayland surfaces yet.
+
 ## Outputs
 
 `wl_output` tracking added 2026-12-04: name, current mode and
