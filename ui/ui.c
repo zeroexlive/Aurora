@@ -24,7 +24,7 @@ typedef struct {
  cui_texture texture;
 #endif
 } icon_entry;
-struct aurora_ui { Display*d; Window w; int width,height; GC gc; Pixmap buffer; Visual *visual;
+struct aurora_ui { Display*d; Window w; int width,height; int scale; GC gc; Pixmap buffer; Visual *visual;
  icon_entry icons[ICON_CACHE_MAX]; int icon_count;
 #ifndef AURORA_CUI
  XFontStruct *small,*large;
@@ -38,14 +38,15 @@ static unsigned long pixel(aurora_ui*u,uint32_t c){return channel((c>>16)&255,u-
 #ifndef AURORA_CUI
 static void ink(aurora_ui*u,uint32_t c){XSetForeground(u->d,u->gc,pixel(u,c));}
 #endif
-static void rect(aurora_ui*u,int x,int y,int w,int h,int r,uint32_t c){if(w<=0||h<=0)return;if(r>w/2)r=w/2;if(r>h/2)r=h/2;
+static int sc(aurora_ui*u,int v){return (v*u->scale+50)/100;}
+static void rect(aurora_ui*u,int x,int y,int w,int h,int r,uint32_t c){x=sc(u,x);y=sc(u,y);w=sc(u,w);h=sc(u,h);r=sc(u,r);if(w<=0||h<=0)return;if(r>w/2)r=w/2;if(r>h/2)r=h/2;
 #ifdef AURORA_CUI
  cui_draw_rect(u->ctx,(cui_rect){x,y,w,h},(cui_corners){r,r,r,r},CUI_RGB(c));
 #else
  ink(u,c); if(!r){XFillRectangle(u->d,u->buffer,u->gc,x,y,(unsigned)w,(unsigned)h);return;}int a=2*r;XFillRectangle(u->d,u->buffer,u->gc,x+r,y,(unsigned)(w-a),(unsigned)h);XFillRectangle(u->d,u->buffer,u->gc,x,y+r,(unsigned)w,(unsigned)(h-a));XFillArc(u->d,u->buffer,u->gc,x,y,a,a,0,360*64);XFillArc(u->d,u->buffer,u->gc,x+w-a,y,a,a,0,360*64);XFillArc(u->d,u->buffer,u->gc,x,y+h-a,a,a,0,360*64);XFillArc(u->d,u->buffer,u->gc,x+w-a,y+h-a,a,a,0,360*64);
 #endif
 }
-static void label(aurora_ui*u,int x,int y,int size,uint32_t c,const char*s){
+static void label(aurora_ui*u,int x,int y,int size,uint32_t c,const char*s){x=sc(u,x);y=sc(u,y);size=sc(u,size);
  char clean[512];
 #ifdef AURORA_CUI
  text_sanitize(clean,sizeof clean,s);
@@ -72,11 +73,11 @@ static float measure_label(void *ctx,const char *text){
 static void label_fit(aurora_ui*u,int x,int y,int size,uint32_t c,
                       const char*s,int max_width){
  char fitted[512];
- measure_ctx m={u,size};
+ measure_ctx m={u,sc(u,size)};
 #ifdef AURORA_CUI
- text_fit(fitted,sizeof fitted,s,(float)max_width,measure_label,&m,false);
+ text_fit(fitted,sizeof fitted,s,(float)sc(u,max_width),measure_label,&m,false);
 #else
- text_fit(fitted,sizeof fitted,s,(float)max_width,measure_label,&m,true);
+ text_fit(fitted,sizeof fitted,s,(float)sc(u,max_width),measure_label,&m,true);
 #endif
  label(u,x,y,size,c,fitted);
 }
@@ -195,6 +196,7 @@ static icon_entry *icon_lookup(aurora_ui *u,const char *name,int size){
 }
 static bool draw_app_icon(aurora_ui *u,int x,int y,int size,
                           const char *name,uint32_t tile){
+ x=sc(u,x);y=sc(u,y);size=sc(u,size);
  icon_entry *entry=icon_lookup(u,name,size);
  if(!entry||entry->failed||!entry->rgba)return false;
  int dx=x+(size-entry->w)/2,dy=y+(size-entry->h)/2;
@@ -247,7 +249,7 @@ const char *ui_backend(void){
  return "xlib";
 #endif
 }
-static void paint(aurora_ui*u,ui_surface s,const ui_state*st){int w=u->width,h=u->height;char clock[48],space[40];time_t now=time(NULL);struct tm t;localtime_r(&now,&t);strftime(clock,sizeof clock,"%a %d %b   %H:%M",&t);snprintf(space,sizeof space,"Workspace %lu",st->workspace+1);
+static void paint(aurora_ui*u,ui_surface s,const ui_state*st){int w=u->width*100/u->scale,h=u->height*100/u->scale;char clock[48],space[40];time_t now=time(NULL);struct tm t;localtime_r(&now,&t);strftime(clock,sizeof clock,"%a %d %b   %H:%M",&t);snprintf(space,sizeof space,"Workspace %lu",st->workspace+1);
  rect(u,0,0,w,h,0,AURORA_BG);
  if(s==UI_PANEL){rect(u,0,0,w,h,0,AURORA_SHADOW);rect(u,0,h-1,w,1,0,AURORA_BORDER);rect(u,8,4,28,28,10,AURORA_PRIMARY);pictogram(u,12,8,20,8,AURORA_TONAL,AURORA_PRIMARY);label(u,45,9,15,AURORA_TEXT,"Aurora");if(w>=700){label_fit(u,112,9,13,AURORA_MUTED,st->active,w/2-200);int x=w/2-80;unsigned long n=st->count>5?5:st->count;for(unsigned long i=0;i<n;i++){rect(u,x+(int)i*32,7,28,22,11,i==st->workspace?AURORA_PRIMARY:AURORA_SURFACE);char num[8];snprintf(num,sizeof num,"%lu",i+1);label(u,x+(int)i*32+10,10,12,AURORA_TEXT,num);}label(u,w-270,10,13,AURORA_TEXT,clock);}else if(w>=420)label(u,w-270,10,13,AURORA_TEXT,clock);if(w>=1000)for(int i=0;i<st->sni_count&&i<8;i++){int ix=w-400-26*(st->sni_count-i);if(!draw_app_icon(u,ix,6,24,st->sni_icons[i],AURORA_BG))rect(u,ix,6,24,24,8,AURORA_TONAL);}pill(u,w-96,4,88,28,"Controls",st->popup);}
 
@@ -261,7 +263,7 @@ static void paint(aurora_ui*u,ui_surface s,const ui_state*st){int w=u->width,h=u
 typedef struct {aurora_ui*u;ui_surface s;ui_state st;} paint_args;
 static void paint_cb(cui_ctx *ctx,cui_rect r,void *data){(void)ctx;(void)r;paint_args*a=data;paint(a->u,a->s,&a->st);}
 #endif
-aurora_ui *ui_create(Display*d,Window w,int width,int height){aurora_ui*u=calloc(1,sizeof*u);if(!u)return NULL;u->d=d;u->w=w;u->width=width;u->height=height;int screen=DefaultScreen(d);u->visual=DefaultVisual(d,screen);if(u->visual->class!=TrueColor){free(u);return NULL;}u->gc=XCreateGC(d,w,0,NULL);
+aurora_ui *ui_create(Display*d,Window w,int width,int height){aurora_ui*u=calloc(1,sizeof*u);if(!u)return NULL;u->d=d;u->w=w;u->width=width;u->height=height;u->scale=100;int screen=DefaultScreen(d);u->visual=DefaultVisual(d,screen);if(u->visual->class!=TrueColor){free(u);return NULL;}u->gc=XCreateGC(d,w,0,NULL);
 #ifdef AURORA_CUI
  u->renderer=cui_sw_create();if(!u->renderer)goto fail;cui_sw_set_threads(u->renderer,1);u->ctx=cui_create(&(cui_ctx_desc){.renderer=cui_sw_iface(u->renderer),.theme=CUI_THEME_DARK,.accent=CUI_ACCENT_VIOLET});if(!u->ctx)goto fail;u->pixels=calloc((size_t)width*height,4);if(!u->pixels)goto fail;u->image=XCreateImage(d,u->visual,(unsigned)DefaultDepth(d,screen),ZPixmap,0,NULL,width,height,32,0);if(!u->image)goto fail;u->image->data=calloc((size_t)u->image->bytes_per_line,height);if(!u->image->data)goto fail;
 #else
@@ -272,6 +274,7 @@ aurora_ui *ui_create(Display*d,Window w,int width,int height){aurora_ui*u=calloc
  fail:ui_destroy(u);return NULL;
 #endif
 }
+void ui_set_scale(aurora_ui*u,int percent){if(!u)return;if(percent<100)percent=100;if(percent>250)percent=250;u->scale=percent;}
 void ui_destroy(aurora_ui*u){if(!u)return;
  for(int i=0;i<u->icon_count;i++)icon_entry_clear(u,&u->icons[i]);
  u->icon_count=0;

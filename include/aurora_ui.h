@@ -41,6 +41,9 @@ typedef struct {
 } ui_state;
 
 aurora_ui *ui_create(Display *d, Window w, int width, int height);
+/* Scale logical UI coordinates/font sizes to physical pixels.
+ * Percent is clamped to 100..250; default 100. */
+void ui_set_scale(aurora_ui *u, int percent);
 void ui_destroy(aurora_ui *u);
 void ui_render(aurora_ui *u, ui_surface surface, const ui_state *state);
 const char *ui_backend(void);
