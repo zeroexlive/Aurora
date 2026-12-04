@@ -51,6 +51,14 @@ int main(void) {
     assert(!shell_state_dock_activate(&state, 9));
     assert(shell_state_toggle_launcher(&state) && state.launcher_open);
 
+    assert(state.focus == -1);
+    assert(shell_focus_move(&state, 1) == SHELL_FOCUS_LAUNCHER);
+    assert(shell_focus_move(&state, 1) == SHELL_FOCUS_CONTROLS);
+    assert(shell_focus_move(&state, -1) == SHELL_FOCUS_LAUNCHER);
+    assert(shell_focus_move(&state, -1) == SHELL_FOCUS_COUNT - 1);
+    assert(!strcmp(shell_focus_name(state.focus), "Settings"));
+    assert(!strcmp(shell_focus_name(-1), "none"));
+
     assert(!strcmp(shell_surface_name(SHELL_SURFACE_DOCK), "dock"));
     assert(!strcmp(shell_surface_name((shell_surface_kind)99), "unknown"));
     return 0;

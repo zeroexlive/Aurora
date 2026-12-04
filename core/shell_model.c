@@ -118,6 +118,7 @@ void shell_state_init(shell_state *state) {
     state->dock_active = -1;
     state->workspace = 0;
     state->dnd = false;
+    state->focus = -1;
 }
 
 bool shell_state_toggle_launcher(shell_state *state) {
@@ -133,4 +134,26 @@ bool shell_state_dock_activate(shell_state *state, int slot) {
         return true;
     }
     return false;
+}
+
+int shell_focus_move(shell_state *state, int delta) {
+    if (state->focus < 0)
+        state->focus = delta < 0 ? SHELL_FOCUS_COUNT - 1 : 0;
+    else {
+        state->focus = (state->focus + delta) % SHELL_FOCUS_COUNT;
+        if (state->focus < 0) state->focus += SHELL_FOCUS_COUNT;
+    }
+    return state->focus;
+}
+
+const char *shell_focus_name(int focus) {
+    switch (focus) {
+    case SHELL_FOCUS_LAUNCHER: return "launcher";
+    case SHELL_FOCUS_CONTROLS: return "controls";
+    case SHELL_FOCUS_NOTIFICATIONS: return "notifications";
+    default:
+        if (focus >= SHELL_FOCUS_DOCK_0 && focus < SHELL_FOCUS_COUNT)
+            return shell_dock_names[focus - SHELL_FOCUS_DOCK_0];
+        return "none";
+    }
 }

@@ -24,6 +24,9 @@ const char*platform_widgets_status(aurora_platform*p);
 bool platform_notifications(aurora_platform*,const char*);
 bool platform_dnd(aurora_platform *p);
 bool platform_mission(aurora_platform *p);
+/* Keyboard focus across panel/dock; returns focus name. */
+const char *platform_focus_move(aurora_platform *p, int delta);
+bool platform_focus_activate(aurora_platform *p);
 bool platform_pin(aurora_platform *p, const char *id, bool pinned);
 size_t platform_pin_count(aurora_platform *p);
 size_t platform_sni_count(aurora_platform *p);

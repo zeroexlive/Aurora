@@ -50,12 +50,22 @@ typedef struct {
     bool input; /* false: empty input region */
 } shell_surface_layout;
 
+/* Keyboard focus order across panel and dock. */
+typedef enum {
+    SHELL_FOCUS_LAUNCHER = 0,
+    SHELL_FOCUS_CONTROLS,
+    SHELL_FOCUS_NOTIFICATIONS,
+    SHELL_FOCUS_DOCK_0,
+    SHELL_FOCUS_COUNT = SHELL_FOCUS_DOCK_0 + SHELL_DOCK_SLOTS
+} shell_focus_item;
+
 typedef struct {
     bool launcher_open;
     bool controls_open;
     int dock_active; /* slot index or -1 */
     unsigned workspace;
     bool dnd;
+    int focus; /* shell_focus_item or -1 */
 } shell_state;
 
 const char *shell_surface_name(shell_surface_kind kind);
@@ -69,6 +79,8 @@ shell_surface_layout shell_layout(shell_surface_kind kind,
 int shell_dock_hit(int x, int y, int width, int height);
 void shell_state_init(shell_state *state);
 bool shell_state_toggle_launcher(shell_state *state);
+int shell_focus_move(shell_state *state, int delta);
+const char *shell_focus_name(int focus);
 /* Activate a dock slot; returns true when the launcher should
  * toggle (slot 0 is the launcher slot, as on X11). */
 bool shell_state_dock_activate(shell_state *state, int slot);

@@ -175,6 +175,13 @@ static void draw_content(struct layer *l,uint32_t *p,unsigned w,unsigned h){
    if(icon)blit(icon,p,w,h,x,6,24,24);
    else draw_text(a,p,w,h,x+4,24,13,ink,"*");
   }
+  if(a->state.focus>=0&&a->state.focus<SHELL_FOCUS_DOCK_0){
+   int fx=a->state.focus==SHELL_FOCUS_LAUNCHER?8:(int)w-240;
+   int fw=a->state.focus==SHELL_FOCUS_LAUNCHER?110:112;
+   if(a->state.focus==SHELL_FOCUS_NOTIFICATIONS){fx=(int)w-124;fw=112;}
+   for(int y=(int)h-4;y<(int)h;y++)for(int x=fx;x<fx+fw&&x<(int)w;x++)
+    p[(size_t)y*w+x]=aurora_colors.primary|0xff000000;
+  }
   char ws[16];snprintf(ws,sizeof ws,"%u",a->state.workspace+1);
   draw_text(a,p,w,h,(int)w/2-4,24,15,ink,ws);
  }else if(l->kind==SHELL_SURFACE_DOCK){
@@ -185,6 +192,9 @@ static void draw_content(struct layer *l,uint32_t *p,unsigned w,unsigned h){
     "folder","web-browser","utilities-terminal","text-editor","preferences-system"};
    struct image *icon=icon_image(a,dock_icons[i]);
    if(icon)blit(icon,p,w,h,(int)(i*cw)+(int)cw/2-18,8,36,36);
+   if(a->state.focus==SHELL_FOCUS_DOCK_0+(int)i)
+    for(int y=4;y<8;y++)for(unsigned x=i*cw+8;x<(i+1)*cw-8&&x<w;x++)
+     p[(size_t)y*w+x]=aurora_colors.primary|0xff000000;
    int x=(int)(i*cw)+(int)cw/2-text_width(a,name,10)/2;
    draw_text(a,p,w,h,x,(int)h-6,10,ink,name);
   }
@@ -389,6 +399,35 @@ static void keyboard_key(void *data,struct wl_keyboard *keyboard,uint32_t serial
  printf("keyboard key %u %s %s\n",key,name,state?"pressed":"released");fflush(stdout);
  if(state&&(sym==XKB_KEY_Escape||(sym==XKB_KEY_q&&!a->state.launcher_open)))stop=1;
  if(state&&sym==XKB_KEY_c&&!a->state.launcher_open)clipboard_set(a);
+ if(state&&!a->state.launcher_open&&
+    (sym==XKB_KEY_Tab||sym==XKB_KEY_Right||sym==XKB_KEY_Left)){
+  shell_focus_move(&a->state,sym==XKB_KEY_Left?-1:1);
+  printf("focus %s\n",shell_focus_name(a->state.focus));fflush(stdout);
+  for(unsigned i=SHELL_SURFACE_PANEL;i<=SHELL_SURFACE_DOCK;i++)
+   if(a->layers[i].configured)
+    render(&a->layers[i],a->layers[i].rendered_w,a->layers[i].rendered_h);
+ }
+ if(state&&!a->state.launcher_open&&sym==XKB_KEY_Return&&a->state.focus>=0){
+  printf("focus activate %s\n",shell_focus_name(a->state.focus));fflush(stdout);
+  if(a->state.focus==SHELL_FOCUS_LAUNCHER){
+   if(shell_state_toggle_launcher(&a->state))create_layer(a,SHELL_SURFACE_LAUNCHER);
+  }else if(a->state.focus==SHELL_FOCUS_CONTROLS){
+   a->state.controls_open=!a->state.controls_open;
+   if(a->state.controls_open){
+    controls_request(&a->ctl,0,0,wl_display_get_fd(a->display));
+    create_layer(a,SHELL_SURFACE_CONTROLS);
+   }else destroy_layer(a,SHELL_SURFACE_CONTROLS);
+  }else if(a->state.focus==SHELL_FOCUS_NOTIFICATIONS){
+   a->notices.dnd=!a->notices.dnd;
+   printf("dnd %s\n",a->notices.dnd?"on":"off");fflush(stdout);
+  }else{
+   int slot=a->state.focus-SHELL_FOCUS_DOCK_0;
+   bool toggled=shell_state_dock_activate(&a->state,slot);
+   if(toggled&&a->state.launcher_open)create_layer(a,SHELL_SURFACE_LAUNCHER);
+   if(a->layers[SHELL_SURFACE_DOCK].configured)
+    render(&a->layers[SHELL_SURFACE_DOCK],a->layers[SHELL_SURFACE_DOCK].rendered_w,a->layers[SHELL_SURFACE_DOCK].rendered_h);
+  }
+ }
  if(state&&a->state.launcher_open){
   char utf8[16];int n=xkb_state_key_get_utf8(a->xkb_state,key+8,utf8,sizeof utf8);
   int changed=0;

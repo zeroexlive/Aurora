@@ -27,10 +27,14 @@ inventory, not a conformance claim.
 - Files: Ctrl+T/W/Tab tabs, Ctrl+A/C/X/V, F2 rename, Delete
   trash, F5 refresh, arrows in screenshot selection.
 - Screenshot: arrows nudge/resize, Enter accept, Escape cancel.
-- Gaps: no keyboard-only path to panel controls/tray, dock
-  slots, or notification actions; no visible focus indicator
-  outside Mission Control and text fields; settings app is
-  pointer-driven.
+- Panel/dock focus navigation added 2026-12-04: shared focus
+  order launcher -> controls -> notifications -> dock slots in
+  the shell model. Wayland: Tab/Right/Left move with a visible
+  focus underline, Enter activates. X11: `aurora-ctl
+  focus-next|focus-prev|focus-activate` for WM key bindings.
+- Gaps: no keyboard path to tray items or notification
+  actions; settings app is pointer-driven; X11 focus underline
+  not drawn yet (state tracked, activation works).
 
 ## Motion and scaling
 
