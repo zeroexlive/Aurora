@@ -158,7 +158,7 @@ with tempfile.TemporaryDirectory() as d:
         help_out('click', 'Aurora Panel', '60', '18')
         wait_status('launcher=open')
         time.sleep(0.3)
-        help_out('click', 'Aurora Launcher', '100', '140', '3')
+        help_out('click', 'Aurora Launcher', '268', '140', '3')
         wait_status('pins=1')
         pins_file = os.path.join(d, 'aurora-native', 'pins')
         assert os.path.exists(pins_file)
