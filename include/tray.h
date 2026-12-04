@@ -5,6 +5,7 @@
 #define TRAY_MAX 4
 typedef struct { Display *d; Window root,host,icons[TRAY_MAX]; Atom selection,opcode,xembed,info; bool owned; } tray;
 void tray_init(tray*,Display*,Window,Window,int);
+void tray_resize(tray*,int);
 bool tray_event(tray*,XEvent*);
 void tray_close(tray*);
 #endif

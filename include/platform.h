@@ -27,6 +27,7 @@ bool platform_mission(aurora_platform *p);
 bool platform_pin(aurora_platform *p, const char *id, bool pinned);
 size_t platform_pin_count(aurora_platform *p);
 size_t platform_sni_count(aurora_platform *p);
+void platform_display_status(aurora_platform *p, char *out, size_t cap);
 void platform_reload_settings(aurora_platform *p);
 const char *platform_theme(aurora_platform *p);
 const char *platform_accent(aurora_platform *p);

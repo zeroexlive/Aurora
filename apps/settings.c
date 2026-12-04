@@ -6,6 +6,8 @@
  * shell to reload. No system configuration is touched.
  */
 #include "settings.h"
+#include "display.h"
+#include "../platform/x11/display_query.h"
 
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
@@ -183,15 +185,30 @@ int main(void)
                             pages[page], (int)strlen(pages[page]));
             }
             if (current_page == 2) {
-                char info[64];
-                snprintf(info, sizeof info, "Resolution %dx%d depth %d",
-                         DisplayWidth(display, screen),
-                         DisplayHeight(display, screen),
-                         DefaultDepth(display, screen));
-                XSetForeground(display, gc, 0xffffff);
-                XDrawString(display, window, gc, 20,
-                            HEADER + 4 * ROW_HEIGHT, info,
-                            (int)strlen(info));
+                display_layout layout;
+                char info[128];
+                if (display_query_x11(display,
+                                      RootWindow(display, screen),
+                                      &layout)) {
+                    const display_output *primary =
+                        display_primary(&layout);
+                    int dpi = display_output_dpi(primary);
+                    snprintf(info, sizeof info,
+                             "Outputs %zu  Primary %dx%d+%d+%d",
+                             layout.count, primary->width,
+                             primary->height, primary->x, primary->y);
+                    XSetForeground(display, gc, 0xffffff);
+                    XDrawString(display, window, gc, 20,
+                                HEADER + 4 * ROW_HEIGHT, info,
+                                (int)strlen(info));
+                    snprintf(info, sizeof info,
+                             "DPI %d  Scale %d%%  Depth %d", dpi,
+                             display_scale_percent(dpi),
+                             DefaultDepth(display, screen));
+                    XDrawString(display, window, gc, 20,
+                                HEADER + 4 * ROW_HEIGHT + 24, info,
+                                (int)strlen(info));
+                }
             }
             if (current_page == 4) {
                 static const char *shortcuts[] = {

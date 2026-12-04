@@ -143,7 +143,11 @@ under Openbox on a real session is still outstanding.
 
 ## 0.25 — Hardware and performance
 
-- Multi-output, hotplug, DPI scaling, per-monitor struts.
+- Multi-output, hotplug, DPI scaling, per-monitor struts:
+  primary-output anchoring, runtime XRandR discovery, DPI/scale
+  reporting, per-monitor strut ranges and 5-second hotplug relayout
+  added 2026-12-04; per-output panels/desktops and full UI scaling
+  remain.
 - x86_64, ARM64 and ARMv7 verification on real targets or emulation.
 - Repeatable performance measurement with methodology recorded:
   benchmark harness and Xlib/CUI Xvfb baselines added 2026-12-04
