@@ -48,7 +48,10 @@ aurora-appearance remove icons Papirus --yes
 aurora-ctl reload-settings   # apply to the running shell
 ```
 
-You can also pick installed assets in Aurora Settings → Theme.
+You can also import and pick assets in Aurora Settings → Theme:
+"Import theme/font..." opens a file picker (starting in
+Downloads) for archives, fonts, wallpapers, or a theme folder,
+selects the installed asset, and Apply makes it live.
 Selecting an icon/GTK/cursor theme or font enables Aurora's
 opt-in XSETTINGS publishing so GTK/Qt apps follow; no other
 desktop's configuration is written. Wallpapers must be PNG or

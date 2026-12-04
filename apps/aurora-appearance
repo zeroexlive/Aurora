@@ -565,6 +565,23 @@ def detect_kind(root):
         return "icons"
     if "cursor" in kinds:
         return "cursor"
+    # A wrapped theme directory wins over loose-file detection:
+    # icon themes contain PNGs, which would otherwise look like a
+    # wallpaper pack.
+    try:
+        children = [c for c in root.iterdir()
+                    if not c.name.startswith(".")]
+    except OSError:
+        children = []
+    dirs = [c for c in children if _is_dir(c) and not c.is_symlink()]
+    if len(dirs) == 1 and len(children) == 1:
+        wrapped = theme_kind_of(dirs[0])
+        if "gtk" in wrapped:
+            return "gtk"
+        if "icons" in wrapped:
+            return "icons"
+        if "cursor" in wrapped:
+            return "cursor"
     _, files = scan_tree(root)
     suffixes = {Path(f).suffix.lower() for f in files}
     if suffixes & FONT_EXTS:
@@ -576,7 +593,7 @@ def detect_kind(root):
 
 def unwrap(root, fallback_name):
     """Support archives/dirs wrapping one top-level theme directory."""
-    if detect_kind(root) is not None:
+    if theme_kind_of(root):
         return root, fallback_name
     try:
         children = [c for c in root.iterdir()

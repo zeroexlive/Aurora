@@ -18,6 +18,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 #include <sys/un.h>
 #include <unistd.h>
 #include <strings.h>
@@ -68,8 +70,8 @@ static int current_page;
 static int scale = 100;
 static int sc(int v) { return aurora_scale_px(scale, v); }
 static bool dark_theme;
-static unsigned long bg_color(void) { return dark_theme ? bg_color() : 0xf3eefc; }
-static unsigned long row_color(void) { return dark_theme ? row_color() : 0xe0d3f4; }
+static unsigned long bg_color(void) { return dark_theme ? 0x241739 : 0xf3eefc; }
+static unsigned long row_color(void) { return dark_theme ? 0x3a2a5e : 0xe0d3f4; }
 static unsigned long text_color(void) { return dark_theme ? 0xffffff : 0x241739; }
 /* Route every label through Xft when available. The GC foreground
  * carries the intended RGB on TrueColor visuals. */
@@ -289,6 +291,218 @@ static void init_appearance_rows(void)
     }
 }
 
+
+static void load_rows(void);
+
+/* ---- Appearance import file picker (Theme page) ---- */
+#define PICKER_MAX 256
+#define PICKER_VISIBLE 10
+typedef struct {
+    char name[160];
+    bool is_dir;
+} picker_entry;
+static bool picker_open;
+static char picker_dir[1024];
+static picker_entry picker_entries[PICKER_MAX];
+static int picker_count;
+static int picker_scroll;
+static int picker_selected = -1;
+static int picker_last_click = -1;
+static unsigned long picker_last_time;
+static char status_text[256] = "Click a row to change it";
+
+static bool importable_name(const char *name)
+{
+    static const char *const suffixes[] = {
+        ".tar", ".tar.gz", ".tgz", ".tar.xz", ".zip", ".ttf",
+        ".otf", ".ttc", ".png", ".jpg", ".jpeg", NULL};
+    for (int i = 0; suffixes[i]; i++)
+        if (has_suffix(name, suffixes[i]))
+            return true;
+    return false;
+}
+
+static int picker_compare(const void *a, const void *b)
+{
+    const picker_entry *x = a, *y = b;
+    if (x->is_dir != y->is_dir)
+        return x->is_dir ? -1 : 1;
+    return strcasecmp(x->name, y->name);
+}
+
+static void picker_scan(void)
+{
+    picker_count = 0;
+    picker_scroll = 0;
+    picker_selected = -1;
+    picker_last_click = -1;
+    DIR *dir = opendir(picker_dir);
+    if (!dir)
+        return;
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != NULL &&
+           picker_count < PICKER_MAX) {
+        if (entry->d_name[0] == '.')
+            continue;
+        char path[1200];
+        snprintf(path, sizeof path, "%.900s/%.200s", picker_dir,
+                 entry->d_name);
+        struct stat st;
+        if (stat(path, &st))
+            continue;
+        bool is_dir = S_ISDIR(st.st_mode);
+        if (!is_dir && !importable_name(entry->d_name))
+            continue;
+        snprintf(picker_entries[picker_count].name,
+                 sizeof picker_entries[0].name, "%.159s",
+                 entry->d_name);
+        picker_entries[picker_count].is_dir = is_dir;
+        picker_count++;
+    }
+    closedir(dir);
+    qsort(picker_entries, (size_t)picker_count,
+          sizeof picker_entries[0], picker_compare);
+}
+
+static void picker_start(void)
+{
+    const char *home = getenv("HOME");
+    snprintf(picker_dir, sizeof picker_dir, "%s/Downloads",
+             home ? home : "/");
+    struct stat st;
+    if (stat(picker_dir, &st) || !S_ISDIR(st.st_mode))
+        snprintf(picker_dir, sizeof picker_dir, "%s",
+                 home ? home : "/");
+    picker_open = true;
+    picker_scan();
+}
+
+static void picker_parent(void)
+{
+    char *slash = strrchr(picker_dir, '/');
+    if (slash && slash != picker_dir)
+        *slash = '\0';
+    else
+        strcpy(picker_dir, "/");
+    picker_scan();
+}
+
+/* Run aurora-appearance install; output captured for status. */
+static bool run_import(const char *path, bool replace,
+                       char *output, size_t cap)
+{
+    int fds[2];
+    if (pipe(fds))
+        return false;
+    pid_t pid = fork();
+    if (pid < 0) {
+        close(fds[0]);
+        close(fds[1]);
+        return false;
+    }
+    if (pid == 0) {
+        dup2(fds[1], STDOUT_FILENO);
+        dup2(fds[1], STDERR_FILENO);
+        close(fds[0]);
+        close(fds[1]);
+        if (replace)
+            execlp("aurora-appearance", "aurora-appearance",
+                   "install", path, "--replace", (char *)NULL);
+        else
+            execlp("aurora-appearance", "aurora-appearance",
+                   "install", path, (char *)NULL);
+        _exit(127);
+    }
+    close(fds[1]);
+    size_t used = 0;
+    ssize_t n;
+    char chunk[512];
+    while ((n = read(fds[0], chunk, sizeof chunk)) > 0) {
+        if (used + 1 < cap) {
+            size_t take = (size_t)n;
+            if (take > cap - used - 1)
+                take = cap - used - 1;
+            memcpy(output + used, chunk, take);
+            used += take;
+        }
+    }
+    close(fds[0]);
+    output[used] = '\0';
+    int status = 0;
+    waitpid(pid, &status, 0);
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
+/* Select a freshly installed asset in its Theme row. */
+static void select_installed(const char *kind, const char *name)
+{
+    const char *key = !strcmp(kind, "icons")    ? "icon-theme"
+                      : !strcmp(kind, "gtk")    ? "gtk-theme"
+                      : !strcmp(kind, "cursor") ? "cursor-theme"
+                      : !strcmp(kind, "fonts")  ? "font"
+                                                : "wallpaper-path";
+    char wanted[256];
+    snprintf(wanted, sizeof wanted, "%.159s", name);
+    if (!strcmp(kind, "fonts")) {
+        char *dot = strrchr(wanted, '.');
+        if (dot)
+            *dot = '\0';
+        for (char *c = wanted; *c; c++)
+            if (*c == '-' || *c == '_')
+                *c = ' ';
+    }
+    for (size_t i = 0; i < ROW_COUNT; i++) {
+        if (strcmp(rows[i].key, key))
+            continue;
+        for (int j = 0; j < rows[i].count; j++) {
+            const char *value = rows[i].values[j];
+            const char *base = strrchr(value, '/');
+            base = base ? base + 1 : value;
+            if (!strcmp(base, wanted) || !strcmp(value, wanted))
+                rows[i].selected = j;
+        }
+    }
+}
+
+static void import_path(const char *path)
+{
+    char output[2048] = "";
+    bool ok = run_import(path, false, output, sizeof output);
+    bool replaced = false;
+    if (!ok && strstr(output, "already exists")) {
+        ok = run_import(path, true, output, sizeof output);
+        replaced = ok;
+    }
+    if (!ok) {
+        char *line = strstr(output, "error: ");
+        snprintf(status_text, sizeof status_text, "Import failed: %.180s",
+                 line ? line + 7 : "aurora-appearance not found");
+        status_text[strcspn(status_text, "\n")] = '\0';
+        picker_open = false;
+        return;
+    }
+    /* Refresh asset rows, then select what was installed. */
+    for (int slot = 0; slot < 5; slot++)
+        dyn_count[slot] = 0;
+    load_rows();
+    char summary[160] = "";
+    char *save = NULL;
+    for (char *line = strtok_r(output, "\n", &save); line;
+         line = strtok_r(NULL, "\n", &save)) {
+        char kind[32], name[160];
+        if (sscanf(line, "installed %31[^:]: %159[^\n]", kind,
+                   name) == 2) {
+            select_installed(kind, name);
+            snprintf(summary, sizeof summary, "%s %.31s: %.100s",
+                     replaced ? "Replaced" : "Installed", kind,
+                     name);
+        }
+    }
+    snprintf(status_text, sizeof status_text, "%s - Apply to use",
+             summary[0] ? summary : "Installed");
+    picker_open = false;
+}
+
 static void load_rows(void)
 {
     init_appearance_rows();
@@ -376,7 +590,6 @@ int main(void)
     GC gc = XCreateGC(display, window, 0, NULL);
     XMapWindow(display, window);
 
-    const char *status = "Click a row to change it";
     for (;;) {
         XEvent event;
         XNextEvent(display, &event);
@@ -386,6 +599,73 @@ int main(void)
         if (event.type == ButtonPress) {
             int x = aurora_logical_px(scale, event.xbutton.x);
             int y = aurora_logical_px(scale, event.xbutton.y);
+            if (picker_open) {
+                if (event.xbutton.button == 4) {
+                    if (picker_scroll > 0)
+                        picker_scroll--;
+                } else if (event.xbutton.button == 5) {
+                    if (picker_scroll + PICKER_VISIBLE <
+                        picker_count)
+                        picker_scroll++;
+                } else if (y >= 96 &&
+                           y < 96 + (picker_count < PICKER_VISIBLE
+                                         ? picker_count
+                                         : PICKER_VISIBLE) *
+                                        28 &&
+                           x >= 16 && x < WIDTH - 16) {
+                    int index = picker_scroll + (y - 96) / 28;
+                    if (index < picker_count) {
+                        picker_entry *entry =
+                            &picker_entries[index];
+                        if (entry->is_dir) {
+                            char next[1200];
+                            snprintf(next, sizeof next, "%.900s/%.200s",
+                                     picker_dir, entry->name);
+                            snprintf(picker_dir,
+                                     sizeof picker_dir, "%.1023s",
+                                     next);
+                            picker_scan();
+                        } else {
+                            bool dbl =
+                                index == picker_last_click &&
+                                event.xbutton.time -
+                                        picker_last_time <
+                                    450;
+                            picker_selected = index;
+                            picker_last_click = index;
+                            picker_last_time = event.xbutton.time;
+                            if (dbl) {
+                                char path[1200];
+                                snprintf(path, sizeof path,
+                                         "%.900s/%.200s", picker_dir,
+                                         entry->name);
+                                import_path(path);
+                            }
+                        }
+                    }
+                } else if (y >= height - 100 && y < height - 60) {
+                    if (x >= 16 && x < 116) {
+                        picker_parent();
+                    } else if (x >= 128 && x < 268) {
+                        import_path(picker_dir);
+                    } else if (x >= 280 && x < 420 &&
+                               picker_selected >= 0) {
+                        char path[1200];
+                        snprintf(path, sizeof path, "%.900s/%.200s",
+                                 picker_dir,
+                                 picker_entries[picker_selected]
+                                     .name);
+                        import_path(path);
+                    } else if (x >= 432 && x < WIDTH - 16) {
+                        picker_open = false;
+                    }
+                }
+            } else if (current_page == 1 &&
+                       y >= height - FOOTER - 44 &&
+                       y < height - FOOTER - 8 &&
+                       x >= WIDTH - 186) {
+                picker_start();
+            } else
             if (y >= 28 && y < HEADER && x >= 16) {
                 int page = (x - 16) / 58;
                 if (page >= 0 && page < PAGE_COUNT)
@@ -401,12 +681,12 @@ int main(void)
                     if (seen++ == slot) {
                         rows[i].selected =
                             (rows[i].selected + 1) % rows[i].count;
-                        status = "Unsaved changes";
+                        snprintf(status_text, sizeof status_text, "Unsaved changes");
                     }
                 }
             } else if (y >= height - FOOTER) {
                 if (x < WIDTH / 2) {
-                    status = apply_rows() ? "Applied" : "Apply failed";
+                    snprintf(status_text, sizeof status_text, "%s", apply_rows() ? "Applied" : "Apply failed");
                 } else {
                     break;
                 }
@@ -565,8 +845,84 @@ int main(void)
             XSetForeground(display, gc, text_color());
             XDrawString(display, window, gc, sc(WIDTH / 2 + 28), sc(fy + 33),
                         "Close", 5);
-            XDrawString(display, window, gc, sc(20), sc(height - FOOTER - 8), status,
-                        (int)strlen(status));
+            XDrawString(display, window, gc, sc(20), sc(height - FOOTER - 8), status_text,
+                        (int)strlen(status_text));
+            if (current_page == 1 && !picker_open) {
+                XSetForeground(display, gc, 0x8f4ae0);
+                XFillRectangle(display, window, gc, sc(WIDTH - 186),
+                               sc(height - FOOTER - 44), sc(170),
+                               sc(36));
+                XSetForeground(display, gc, 0xffffff);
+                XDrawString(display, window, gc, sc(WIDTH - 166),
+                            sc(height - FOOTER - 20),
+                            "Import theme/font...", 20);
+            }
+            if (picker_open) {
+                XSetForeground(display, gc, bg_color());
+                XFillRectangle(display, window, gc, sc(0), sc(0),
+                               sc(WIDTH), sc(height));
+                XSetForeground(display, gc, text_color());
+                XDrawString(display, window, gc, sc(20), sc(30),
+                            "Import appearance", 17);
+                char shown_dir[64];
+                snprintf(shown_dir, sizeof shown_dir, "%.63s",
+                         picker_dir);
+                XDrawString(display, window, gc, sc(20), sc(56),
+                            shown_dir, (int)strlen(shown_dir));
+                XDrawString(display, window, gc, sc(20), sc(80),
+                            "Archives, fonts, wallpapers; "
+                            "double-click to import",
+                            47);
+                for (int i = 0; i < PICKER_VISIBLE; i++) {
+                    int index = picker_scroll + i;
+                    if (index >= picker_count)
+                        break;
+                    int ry = 96 + i * 28;
+                    XSetForeground(
+                        display, gc,
+                        index == picker_selected ? 0x8f4ae0
+                                                 : row_color());
+                    XFillRectangle(display, window, gc, sc(16),
+                                   sc(ry + 2), sc(WIDTH - 32),
+                                   sc(24));
+                    XSetForeground(
+                        display, gc,
+                        index == picker_selected ? 0xffffff
+                                                 : text_color());
+                    char label[176];
+                    snprintf(label, sizeof label, "%s%s",
+                             picker_entries[index].name,
+                             picker_entries[index].is_dir ? "/"
+                                                          : "");
+                    XDrawString(display, window, gc, sc(28),
+                                sc(ry + 19), label,
+                                (int)strlen(label));
+                }
+                if (!picker_count) {
+                    XSetForeground(display, gc, text_color());
+                    XDrawString(display, window, gc, sc(28), sc(120),
+                                "Nothing importable here", 23);
+                }
+                static const char *const buttons[] = {
+                    "Up", "Import folder", "Import file",
+                    "Cancel"};
+                static const int bx[] = {16, 128, 280, 432};
+                static const int bw[] = {100, 140, 140, 112};
+                for (int i = 0; i < 4; i++) {
+                    bool enabled = i != 2 || picker_selected >= 0;
+                    XSetForeground(display, gc,
+                                   enabled ? 0x8f4ae0 : row_color());
+                    XFillRectangle(display, window, gc, sc(bx[i]),
+                                   sc(height - 100), sc(bw[i]),
+                                   sc(40));
+                    XSetForeground(display, gc,
+                                   enabled ? 0xffffff
+                                           : text_color());
+                    XDrawString(display, window, gc, sc(bx[i] + 14),
+                                sc(height - 75), buttons[i],
+                                (int)strlen(buttons[i]));
+                }
+            }
             XFlush(display);
         }
     }

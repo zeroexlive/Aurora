@@ -152,7 +152,7 @@ backed by xfconf.
 | Feature | Status | Aurora evidence | Gap | Priority / next |
 | --- | --- | --- | --- | --- |
 | Settings app shell | Partial | `apps/settings.c` pages General, Privacy, Display, Input, Keys, Network, Audio, About; transactional apply in `core/settings.c` | No settings search, no sidebar categories like Xfce, pointer-only | P0: categorized settings with search |
-| Appearance settings | Partial | Settings Theme page: light/dark, accent, icon/GTK/cursor/font/wallpaper pickers scanning installed assets | No preview thumbnails, no in-Settings archive import (CLI does it) | P1: previews + import button, see section 7 |
+| Appearance settings | Partial | Settings Theme page: light/dark, accent, icon/GTK/cursor/font/wallpaper pickers plus GUI import file picker | No preview thumbnails | P1: previews, see section 7 |
 | Desktop settings | Partial | Wallpaper mode, widgets on/off | No wallpaper image, desktop icons, menu settings | P0: desktop page |
 | Display settings | Partial | Output/DPI/scale report, screen blank minutes | No resolution, refresh, rotation, arrangement, mirroring apply | P0: RandR configuration with revert |
 | Input settings | Partial | Pointer speed, key repeat applied via Xlib | No touchpad, acceleration profile, button mapping, tablet | P1: libinput/XInput settings |
@@ -177,12 +177,15 @@ directory, loose file, or `.tar`/`.tar.gz`/`.tar.xz`/`.zip`
 archive into user XDG locations, with traversal/symlink/device
 rejection, size/entry caps, staged atomic install, and
 list/use/remove/current commands. The Settings Theme page picks
-among installed assets; selection writes the Aurora settings keys,
+among installed assets and imports new ones through a built-in
+file picker (starts in Downloads; archives, fonts, wallpapers, or
+a theme folder; auto-replaces an existing same-name install and
+selects the result for Apply); selection writes the Aurora settings keys,
 enables opt-in XSETTINGS publishing, and the shell reloads icon
 cache, font, wallpaper, and XSETTINGS live. Shell text renders
 through Xft/fontconfig when available, so installed fonts apply
-to Aurora surfaces. Remaining gaps: no preview thumbnails, no
-in-Settings import button, SVG icons still fall back, and cursor
+to Aurora surfaces. Remaining gaps: no preview thumbnails,
+SVG icons still fall back, and cursor
 changes apply to newly launched apps/session rather than every
 running surface.
 
@@ -193,10 +196,10 @@ running surface.
 | Icon theme use | Partial | Freedesktop lookup with inheritance, PNG decode, bounded cache | SVG/XPM-only icons fall back to procedural tiles | P0: SVG icon rendering |
 | Cursor theme selection | Partial | Settings Theme picker + `aurora-appearance use cursor`, XCURSOR_THEME export | No size choice or live apply to running surfaces | P1: cursor size + live apply |
 | Font selection | Partial | Settings Theme picker; shell/widgets text via Xft/fontconfig (`platform/x11/font.c`), XSETTINGS Gtk/FontName | No size UI; Files/Settings/toast still bitmap | P1: size + scalable text everywhere |
-| Install icon theme | Partial | `aurora-appearance install` (dir/tar/zip, validated index.theme, safe extraction) | No GUI import/preview | P1: Settings import button |
-| Install GTK theme | Partial | `aurora-appearance install` validates gtk-2.0/3.0/4.0 | No GUI import/preview | P1: Settings import button |
-| Install cursor theme | Partial | `aurora-appearance install` validates cursors/ or cursor index | No GUI import/preview | P1: Settings import button |
-| Install fonts | Partial | `aurora-appearance install` ttf/otf/ttc + fc-cache refresh; remove supported | No GUI import/preview | P1: Settings import button |
+| Install icon theme | Partial | `aurora-appearance install` (dir/tar/zip, validated index.theme, safe extraction) | Settings import picker; no preview | P2: preview |
+| Install GTK theme | Partial | `aurora-appearance install` validates gtk-2.0/3.0/4.0 | Settings import picker; no preview | P2: preview |
+| Install cursor theme | Partial | `aurora-appearance install` validates cursors/ or cursor index | Settings import picker; no preview | P2: preview |
+| Install fonts | Partial | `aurora-appearance install` ttf/otf/ttc + fc-cache refresh; remove supported | Settings import picker; no preview | P2: preview |
 | Theme store or browse | Missing | None | No online catalog, screenshots, ratings, updates | P2: optional catalog after local import works |
 | Wallpaper install and picker | Partial | `aurora-appearance install/use wallpapers` (PNG/JPEG), Settings picker, live shell reload | No preview grid or per-monitor wallpaper | P1: preview grid |
 | SVG icon rendering | Missing | PNG preferred in `include/icons.h`; SVG falls back | Most modern icon themes are SVG-first | P0: bounded SVG rasterizer |

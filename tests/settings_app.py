@@ -1,5 +1,5 @@
 """Settings app check: cycle theme, apply, verify persisted value."""
-import os, shutil, subprocess, sys, tempfile, time
+import io, os, shutil, subprocess, sys, tarfile, tempfile, time
 
 if not shutil.which('Xvfb'):
     sys.exit(77)
@@ -9,7 +9,27 @@ app_bin, helper = sys.argv[1:3]
 with tempfile.TemporaryDirectory() as d:
     config = os.path.join(d, 'aurora-native')
     os.makedirs(config, mode=0o700)
-    env = dict(os.environ, XDG_RUNTIME_DIR=d, XDG_CONFIG_HOME=d)
+    # Appearance import fixture: icon theme tarball in Downloads,
+    # aurora-appearance on PATH as an installed system would have.
+    downloads = os.path.join(d, 'Downloads')
+    os.makedirs(downloads)
+    with tarfile.open(os.path.join(downloads, 'TestIcons.tar.gz'),
+                      'w:gz') as tar:
+        for name, data in (
+                ('TestIcons/index.theme',
+                 b'[Icon Theme]\nName=TestIcons\n'),
+                ('TestIcons/48x48/apps/foo.png', b'\x89PNG')):
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    bindir = os.path.join(d, 'bin')
+    os.makedirs(bindir)
+    shutil.copy(os.path.join(os.path.dirname(__file__), '..', 'apps',
+                             'aurora-appearance'),
+                os.path.join(bindir, 'aurora-appearance'))
+    os.chmod(os.path.join(bindir, 'aurora-appearance'), 0o755)
+    env = dict(os.environ, XDG_RUNTIME_DIR=d, XDG_CONFIG_HOME=d,
+               HOME=d, XDG_DATA_HOME=os.path.join(d, '.local', 'share'), PATH=bindir + ':' + os.environ['PATH'])
     xv = subprocess.Popen(['Xvfb', '-displayfd', '1', '-screen', '0',
                            '1280x800x24', '-nolisten', 'tcp'],
                           stdout=subprocess.PIPE,
@@ -48,6 +68,22 @@ with tempfile.TemporaryDirectory() as d:
         time.sleep(0.8)
         with open(os.path.join(config, 'dnd')) as f:
             assert f.read().strip() == 'on'
+        # Theme page: import the icon theme from Downloads, apply.
+        for x, y in ((94, 42), (450, 346), (100, 110), (340, 346)):
+            subprocess.check_call(
+                [helper, 'click', 'Aurora Settings', str(x), str(y)],
+                env=env)
+            time.sleep(0.7)
+        installed = os.path.join(
+            d, '.local', 'share', 'icons', 'TestIcons',
+            'index.theme')
+        assert os.path.exists(installed), 'theme not installed'
+        subprocess.check_call(
+            [helper, 'click', 'Aurora Settings', '100', '400'],
+            env=env)
+        time.sleep(0.8)
+        with open(os.path.join(config, 'icon-theme')) as f:
+            assert f.read().strip() == 'TestIcons'
         # Close button exits cleanly.
         subprocess.check_call(
             [helper, 'click', 'Aurora Settings', '380', '400'],
