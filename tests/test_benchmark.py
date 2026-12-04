@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""Fast unit tests for benchmark calculations; no X server needed."""
+
+import importlib.util
+import pathlib
+
+path = pathlib.Path(__file__).with_name("benchmark.py")
+spec = importlib.util.spec_from_file_location("aurora_benchmark", path)
+benchmark = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(benchmark)
+
+assert benchmark.parse_resolution("1920x1080") == (1920, 1080)
+assert benchmark.percentile([1, 2, 3, 4], 0.95) == 4
+assert benchmark.summarize([3, 1, 2]) == {
+    "count": 3, "median": 2, "min": 1, "max": 3}
+assert benchmark.parse_proc_stat(
+    "123 (aurora native) S 1 2 3 4 5 6 7 8 9 10 11 12") == 23
+values = benchmark.parse_key_value_kib(
+    "Rss: 100 kB\nPss: 80 kB\nPrivate_Clean: 10 kB\n")
+assert values == {"Rss": 100, "Pss": 80, "Private_Clean": 10}
+
+start = {
+    "cpu_ticks": 100, "rss_kib": 1000, "pss_kib": 900,
+    "uss_kib": 800, "voluntary_context_switches": 10,
+    "involuntary_context_switches": 2,
+}
+end = {
+    "cpu_ticks": 150, "rss_kib": 1100, "pss_kib": 950,
+    "uss_kib": 850, "voluntary_context_switches": 30,
+    "involuntary_context_switches": 4,
+}
+metrics = benchmark.interval_metrics(start, end, 2.0)
+assert metrics["rss_kib_delta"] == 100
+assert metrics["voluntary_context_switches_per_second"] == 10
+
+runs = [{
+    "resolution": "1280x800",
+    "startup_ms": 50,
+    "profiles": [{
+        "profile": "lite",
+        "processes": {"core": metrics},
+        "ipc_ping_ms": {"samples": [1.0, 2.0, 3.0]},
+    }],
+}]
+summary = benchmark.aggregate(runs)
+assert summary["1280x800"]["startup_ms"]["median"] == 50
+assert summary["1280x800"]["profiles"]["lite"]["ipc_ping_ms"]["p95"] == 3.0
+
+print("benchmark harness tests passed")

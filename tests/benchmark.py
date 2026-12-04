@@ -1,38 +1,550 @@
 #!/usr/bin/env python3
-"""Measure core only in isolated Xvfb; no physical hardware controls."""
-import os, sys, time, subprocess, tempfile, pathlib, json
+"""Repeatable Aurora core benchmark in isolated Xvfb.
 
-def sample(pid):
-    p=pathlib.Path('/proc')/str(pid)
-    stat=(p/'stat').read_text().rsplit(')',1)[1].split()
-    rss=next(int(s.split()[1]) for s in (p/'status').read_text().splitlines() if s.startswith('VmRSS:'))
-    return int(stat[11])+int(stat[12]),rss
+This measures the aurora-native process only. Xvfb and the optional
+minimal test WM are reported separately and are not a full desktop
+session. CPU percentages use one logical CPU as 100%.
+"""
 
-build=pathlib.Path(sys.argv[1]).resolve(); source=pathlib.Path(__file__).resolve().parents[1]
-seconds=float(sys.argv[2]) if len(sys.argv)>2 else 10
-result=[]
-with tempfile.TemporaryDirectory() as d:
-    env=dict(os.environ,XDG_RUNTIME_DIR=d,XDG_CONFIG_HOME=d,AURORA_WALLPAPER=str(source/'assets/wallpaper.png'))
-    env.pop('AURORA_IPC_RUNTIME',None)
-    xv=subprocess.Popen(['Xvfb','-displayfd','1','-screen','0','1280x800x24','-nolisten','tcp'],stdout=subprocess.PIPE,text=True)
-    p=None
+import argparse
+import datetime
+import json
+import os
+import pathlib
+import platform
+import re
+import select
+import shutil
+import socket
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+
+PROFILES = ("lite", "balanced", "ultra")
+SOURCE = pathlib.Path(__file__).resolve().parents[1]
+
+
+def parse_resolution(value):
+    match = re.fullmatch(r"([0-9]+)x([0-9]+)", value)
+    if not match:
+        raise argparse.ArgumentTypeError(
+            f"resolution must look like 1280x800: {value!r}")
+    width, height = (int(part) for part in match.groups())
+    if not (320 <= width <= 7680 and 240 <= height <= 4320):
+        raise argparse.ArgumentTypeError(
+            f"resolution out of supported range: {value!r}")
+    return width, height
+
+
+def percentile(values, fraction):
+    if not values:
+        return None
+    ordered = sorted(values)
+    index = max(0, min(len(ordered) - 1,
+                       int(round(fraction * (len(ordered) - 1)))))
+    return ordered[index]
+
+
+def summarize(values):
+    clean = [value for value in values if value is not None]
+    if not clean:
+        return None
+    return {
+        "count": len(clean),
+        "median": round(statistics.median(clean), 3),
+        "min": round(min(clean), 3),
+        "max": round(max(clean), 3),
+    }
+
+
+def parse_proc_stat(text):
+    fields = text.rsplit(")", 1)[1].split()
+    # fields[0] is state (field 3); utime/stime are fields 14/15.
+    return int(fields[11]) + int(fields[12])
+
+
+def parse_key_value_kib(text):
+    values = {}
+    for line in text.splitlines():
+        if ":" not in line:
+            continue
+        key, value = line.split(":", 1)
+        parts = value.split()
+        if parts and parts[0].isdigit():
+            values[key.strip()] = int(parts[0])
+    return values
+
+
+def process_sample(pid):
+    proc = pathlib.Path("/proc") / str(pid)
+    cpu_ticks = parse_proc_stat((proc / "stat").read_text())
+    status = parse_key_value_kib((proc / "status").read_text())
+    rss = status.get("VmRSS")
+    pss = None
+    uss = None
     try:
-        env['DISPLAY']=':'+xv.stdout.readline().strip()
-        start=time.monotonic();p=subprocess.Popen([str(build/'aurora-native'),'--desktop'],env=env)
-        def ctl(*args):return subprocess.check_output([str(build/'aurora-ctl'),*args],env=env,text=True,stderr=subprocess.DEVNULL).strip()
-        for i in range(100):
-            try:
-                if ctl('ping')=='OK pong':break
-            except subprocess.CalledProcessError:pass
-            time.sleep(.025)
-        else:raise RuntimeError('startup failed')
-        startup=round((time.monotonic()-start)*1000)
-        for profile in ('lite','balanced','ultra'):
-            ctl('profile',profile);time.sleep(.4)
-            t=time.monotonic();a,r=sample(p.pid);time.sleep(seconds);b,r2=sample(p.pid)
-            result.append(dict(profile=profile,rss_kib=r2,cpu_percent=round(100*(b-a)/os.sysconf('SC_CLK_TCK')/(time.monotonic()-t),3)))
-        ctl('quit');p.wait(timeout=5)
-        print(json.dumps(dict(startup_ms=startup,display='Xvfb 1280x800x24, no WM',sample_seconds=seconds,core_only=True,results=result),indent=2))
-    finally:
-        if p and p.poll() is None:p.terminate();p.wait(timeout=5)
-        xv.terminate();xv.wait(timeout=5)
+        smaps = parse_key_value_kib((proc / "smaps_rollup").read_text())
+    except (FileNotFoundError, PermissionError):
+        smaps = {}
+    if smaps:
+        rss = smaps.get("Rss", rss)
+        pss = smaps.get("Pss")
+        private = [smaps.get("Private_Clean"), smaps.get("Private_Dirty")]
+        if all(value is not None for value in private):
+            uss = sum(private)
+    return {
+        "cpu_ticks": cpu_ticks,
+        "rss_kib": rss,
+        "pss_kib": pss,
+        "uss_kib": uss,
+        "voluntary_context_switches":
+            status.get("voluntary_ctxt_switches"),
+        "involuntary_context_switches":
+            status.get("nonvoluntary_ctxt_switches"),
+    }
+
+
+def interval_metrics(start, end, elapsed):
+    ticks_per_second = os.sysconf("SC_CLK_TCK")
+    result = {
+        "cpu_percent_one_core": round(
+            100.0 * (end["cpu_ticks"] - start["cpu_ticks"])
+            / ticks_per_second / elapsed, 3),
+        "rss_kib": end["rss_kib"],
+        "pss_kib": end["pss_kib"],
+        "uss_kib": end["uss_kib"],
+    }
+    for key in ("rss_kib", "pss_kib", "uss_kib"):
+        result[key + "_delta"] = (
+            None if start[key] is None or end[key] is None
+            else end[key] - start[key])
+    for key in ("voluntary_context_switches",
+                "involuntary_context_switches"):
+        result[key + "_per_second"] = (
+            None if start[key] is None or end[key] is None
+            else round((end[key] - start[key]) / elapsed, 3))
+    return result
+
+
+def ipc_command(socket_path, command, timeout=2.0):
+    started = time.monotonic()
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+        client.settimeout(timeout)
+        client.connect(str(socket_path))
+        client.sendall((command + "\n").encode())
+        chunks = []
+        while True:
+            chunk = client.recv(4096)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            if b"\n" in chunk:
+                break
+    reply = b"".join(chunks).decode(errors="replace").strip()
+    return reply, (time.monotonic() - started) * 1000.0
+
+
+def wait_for_startup(socket_path, process, timeout=10.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(
+                f"aurora-native exited during startup ({process.returncode})")
+        try:
+            reply, _ = ipc_command(
+                socket_path, "ping",
+                timeout=max(0.05, deadline - time.monotonic()))
+        except (FileNotFoundError, ConnectionRefusedError):
+            time.sleep(0.002)
+            continue
+        if reply == "OK pong":
+            return
+        raise RuntimeError(f"unexpected startup ping reply: {reply!r}")
+    raise RuntimeError("aurora-native startup timed out")
+
+
+def read_line_with_timeout(stream, timeout, description):
+    ready, _, _ = select.select([stream], [], [], timeout)
+    if not ready:
+        raise RuntimeError(f"timed out waiting for {description}")
+    line = stream.readline()
+    if not line:
+        raise RuntimeError(f"{description} exited before becoming ready")
+    return line.strip()
+
+
+def stop_process(process, timeout=3.0):
+    if process is None or process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=timeout)
+
+
+def run_once(build, resolution, profiles, seconds, settle, ping_samples,
+             use_wm):
+    width, height = resolution
+    with tempfile.TemporaryDirectory(prefix="aurora-benchmark-") as temp:
+        root = pathlib.Path(temp)
+        env = dict(os.environ)
+        for key in ("AURORA_IPC_RUNTIME", "AURORA_PROFILE",
+                    "DBUS_SESSION_BUS_ADDRESS", "WAYLAND_DISPLAY",
+                    "XDG_SESSION_DESKTOP", "XDG_CURRENT_DESKTOP"):
+            env.pop(key, None)
+        env.update({
+            "HOME": str(root),
+            "XDG_RUNTIME_DIR": str(root),
+            "XDG_CONFIG_HOME": str(root / "config"),
+            "XDG_CACHE_HOME": str(root / "cache"),
+            "XDG_DATA_HOME": str(root / "data"),
+            "AURORA_WALLPAPER": str(SOURCE / "assets" / "wallpaper.png"),
+            "LANG": "C.UTF-8",
+        })
+        xvfb = None
+        wm = None
+        core = None
+        stderr_path = root / "aurora-native.stderr"
+        try:
+            xvfb = subprocess.Popen(
+                ["Xvfb", "-displayfd", "1", "-screen", "0",
+                 f"{width}x{height}x24", "-nolisten", "tcp"],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                text=True)
+            display = read_line_with_timeout(xvfb.stdout, 5, "Xvfb")
+            env["DISPLAY"] = ":" + display
+
+            if use_wm:
+                wm = subprocess.Popen(
+                    [str(build / "nested-wm"), "wm"], env=env,
+                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    text=True)
+                ready = read_line_with_timeout(wm.stdout, 5, "test WM")
+                if ready != "WM READY":
+                    raise RuntimeError(f"unexpected test WM banner: {ready!r}")
+
+            with stderr_path.open("wb") as stderr:
+                started = time.monotonic()
+                core = subprocess.Popen(
+                    [str(build / "aurora-native"), "--desktop"], env=env,
+                    stdout=subprocess.DEVNULL, stderr=stderr)
+                socket_path = root / "aurora-native" / "control.sock"
+                wait_for_startup(socket_path, core)
+                startup_ms = (time.monotonic() - started) * 1000.0
+                status, _ = ipc_command(socket_path, "status")
+
+                profile_results = []
+                for profile in profiles:
+                    reply, _ = ipc_command(socket_path, f"profile {profile}")
+                    if reply != "OK profile changed":
+                        raise RuntimeError(
+                            f"profile {profile} failed: {reply!r}")
+                    if settle:
+                        time.sleep(settle)
+                    processes = {"core": core, "xvfb": xvfb}
+                    if wm is not None:
+                        processes["test_wm"] = wm
+                    starts = {name: process_sample(process.pid)
+                              for name, process in processes.items()}
+                    sample_started = time.monotonic()
+                    time.sleep(seconds)
+                    elapsed = time.monotonic() - sample_started
+                    ends = {name: process_sample(process.pid)
+                            for name, process in processes.items()}
+
+                    ping_ms = []
+                    for _ in range(ping_samples):
+                        reply, latency = ipc_command(socket_path, "ping")
+                        if reply != "OK pong":
+                            raise RuntimeError(
+                                f"ping failed during benchmark: {reply!r}")
+                        ping_ms.append(round(latency, 3))
+
+                    profile_results.append({
+                        "profile": profile,
+                        "sample_seconds": round(elapsed, 3),
+                        "processes": {
+                            name: interval_metrics(
+                                starts[name], ends[name], elapsed)
+                            for name in processes
+                        },
+                        "ipc_ping_ms": {
+                            "samples": ping_ms,
+                            "median": (round(statistics.median(ping_ms), 3)
+                                       if ping_ms else None),
+                            "p95": (round(percentile(ping_ms, 0.95), 3)
+                                    if ping_ms else None),
+                            "max": max(ping_ms) if ping_ms else None,
+                        },
+                    })
+
+                reply, _ = ipc_command(socket_path, "quit")
+                if reply != "OK stopping":
+                    raise RuntimeError(f"quit failed: {reply!r}")
+                core.wait(timeout=5)
+                if core.returncode != 0:
+                    raise RuntimeError(
+                        f"aurora-native exited with {core.returncode}")
+                core = None
+
+            return {
+                "resolution": f"{width}x{height}",
+                "startup_ms": round(startup_ms, 3),
+                "status": status,
+                "profiles": profile_results,
+            }
+        except Exception:
+            if stderr_path.exists():
+                tail = stderr_path.read_text(errors="replace")[-2000:].strip()
+                if tail:
+                    print(f"aurora-native stderr:\n{tail}", file=sys.stderr)
+            raise
+        finally:
+            stop_process(core)
+            stop_process(wm)
+            stop_process(xvfb)
+
+
+def aggregate(runs):
+    summary = {}
+    resolutions = sorted({run["resolution"] for run in runs})
+    for resolution in resolutions:
+        matching = [run for run in runs if run["resolution"] == resolution]
+        entry = {
+            "startup_ms": summarize(
+                [run["startup_ms"] for run in matching]),
+            "profiles": {},
+        }
+        profile_names = []
+        for run in matching:
+            for profile in run["profiles"]:
+                if profile["profile"] not in profile_names:
+                    profile_names.append(profile["profile"])
+        for profile_name in profile_names:
+            profiles = [profile for run in matching
+                        for profile in run["profiles"]
+                        if profile["profile"] == profile_name]
+            processes = {}
+            process_names = sorted({
+                name for profile in profiles
+                for name in profile["processes"]})
+            for process_name in process_names:
+                metrics = [profile["processes"][process_name]
+                           for profile in profiles]
+                processes[process_name] = {
+                    key: summarize([metric[key] for metric in metrics])
+                    for key in (
+                        "cpu_percent_one_core", "rss_kib", "pss_kib",
+                        "uss_kib", "rss_kib_delta", "pss_kib_delta",
+                        "uss_kib_delta",
+                        "voluntary_context_switches_per_second",
+                        "involuntary_context_switches_per_second")
+                }
+            ping_samples = [sample for profile in profiles
+                            for sample in profile["ipc_ping_ms"]["samples"]]
+            entry["profiles"][profile_name] = {
+                "processes": processes,
+                "ipc_ping_ms": {
+                    "count": len(ping_samples),
+                    "median": (round(statistics.median(ping_samples), 3)
+                               if ping_samples else None),
+                    "p95": (round(percentile(ping_samples, 0.95), 3)
+                            if ping_samples else None),
+                    "max": max(ping_samples) if ping_samples else None,
+                },
+            }
+        summary[resolution] = entry
+    return summary
+
+
+def cpu_model():
+    try:
+        for line in pathlib.Path("/proc/cpuinfo").read_text().splitlines():
+            if line.startswith("model name"):
+                return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return platform.processor() or None
+
+
+def memory_total_kib():
+    try:
+        values = parse_key_value_kib(
+            pathlib.Path("/proc/meminfo").read_text())
+        return values.get("MemTotal")
+    except OSError:
+        return None
+
+
+def cmake_cache(build):
+    wanted = {
+        "CMAKE_BUILD_TYPE", "CMAKE_C_COMPILER", "AURORA_USE_CUI",
+        "AURORA_USE_WAYLAND", "AURORA_USE_JPEG",
+    }
+    result = {}
+    try:
+        lines = (build / "CMakeCache.txt").read_text().splitlines()
+    except OSError:
+        return result
+    for line in lines:
+        if "=" not in line or line.startswith("//"):
+            continue
+        key, value = line.split("=", 1)
+        key = key.split(":", 1)[0]
+        if key in wanted:
+            result[key] = value
+    return result
+
+
+def git_metadata():
+    def run(*args):
+        try:
+            return subprocess.check_output(
+                ["git", "-C", str(SOURCE), *args], text=True,
+                stderr=subprocess.DEVNULL).strip()
+        except (OSError, subprocess.CalledProcessError):
+            return None
+    commit = run("rev-parse", "HEAD")
+    status = run("status", "--porcelain")
+    return {
+        "commit": commit,
+        "dirty": None if status is None else bool(status),
+    }
+
+
+def environment_metadata(build, use_wm):
+    return {
+        "generated_at": datetime.datetime.now(
+            datetime.timezone.utc).isoformat(),
+        "host": {
+            "system": platform.system(),
+            "kernel": platform.release(),
+            "machine": platform.machine(),
+            "cpu_model": cpu_model(),
+            "logical_cpus": os.cpu_count(),
+            "memory_total_kib": memory_total_kib(),
+            "python": platform.python_version(),
+        },
+        "build": {
+            "directory_name": build.name,
+            "aurora_native_bytes": (build / "aurora-native").stat().st_size,
+            "aurora_ctl_bytes": (build / "aurora-ctl").stat().st_size,
+            "cmake_cache": cmake_cache(build),
+            "git": git_metadata(),
+        },
+        "scope": {
+            "core_only": True,
+            "display_server": "Xvfb",
+            "window_manager": "aurora-test-wm" if use_wm else None,
+            "full_session": False,
+        },
+    }
+
+
+def parse_args(argv):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("build_dir", type=pathlib.Path)
+    parser.add_argument("seconds_positional", nargs="?", type=float,
+                        help="legacy positional sample seconds")
+    parser.add_argument("--seconds", type=float,
+                        help="idle sample seconds per profile")
+    parser.add_argument("--runs", type=int, default=3,
+                        help="fresh process runs per resolution (default: 3)")
+    parser.add_argument("--resolution", action="append",
+                        type=parse_resolution, dest="resolutions",
+                        help="WIDTHxHEIGHT; repeatable (default: 1280x800)")
+    parser.add_argument("--profile", action="append", choices=PROFILES,
+                        dest="profiles",
+                        help="profile to measure; repeatable (default: all)")
+    parser.add_argument("--settle-seconds", type=float, default=0.5)
+    parser.add_argument("--ping-samples", type=int, default=50)
+    parser.add_argument("--wm", choices=("none", "nested"), default="none",
+                        help="run the minimal EWMH test WM")
+    parser.add_argument("--output", type=pathlib.Path,
+                        help="also write JSON to this path")
+    args = parser.parse_args(argv)
+    if args.seconds is not None and args.seconds_positional is not None:
+        parser.error("give sample seconds once, not both positional and --seconds")
+    args.seconds = (args.seconds if args.seconds is not None else
+                    args.seconds_positional if args.seconds_positional is not None
+                    else 10.0)
+    args.resolutions = args.resolutions or [(1280, 800)]
+    args.profiles = args.profiles or list(PROFILES)
+    if not 1 <= args.runs <= 20:
+        parser.error("--runs must be between 1 and 20")
+    if not 0.1 <= args.seconds <= 120:
+        parser.error("sample seconds must be between 0.1 and 120")
+    if not 0 <= args.settle_seconds <= 10:
+        parser.error("--settle-seconds must be between 0 and 10")
+    if not 0 <= args.ping_samples <= 1000:
+        parser.error("--ping-samples must be between 0 and 1000")
+    return args
+
+
+def main(argv=None):
+    args = parse_args(sys.argv[1:] if argv is None else argv)
+    build = args.build_dir.resolve()
+    for name in ("aurora-native", "aurora-ctl"):
+        if not (build / name).is_file():
+            raise SystemExit(f"missing benchmark binary: {build / name}")
+    if args.wm == "nested" and not (build / "nested-wm").is_file():
+        raise SystemExit(f"missing test WM: {build / 'nested-wm'}")
+    if not shutil.which("Xvfb"):
+        raise SystemExit("Xvfb is required")
+
+    runs = []
+    for resolution in args.resolutions:
+        for _ in range(args.runs):
+            runs.append(run_once(
+                build, resolution, args.profiles, args.seconds,
+                args.settle_seconds, args.ping_samples,
+                args.wm == "nested"))
+
+    report = {
+        "schema_version": 2,
+        "environment": environment_metadata(build, args.wm == "nested"),
+        "methodology": {
+            "runs_per_resolution": args.runs,
+            "resolutions": [f"{w}x{h}" for w, h in args.resolutions],
+            "profiles": args.profiles,
+            "idle_sample_seconds_per_profile": args.seconds,
+            "settle_seconds_after_profile_change": args.settle_seconds,
+            "startup_definition":
+                "process launch to first successful direct IPC ping",
+            "cpu_definition":
+                "utime+stime delta; 100% is one logical CPU",
+            "memory_definition":
+                "end-of-sample /proc smaps_rollup RSS/PSS/USS when available",
+            "context_switch_definition":
+                "voluntary/involuntary context-switch delta per second; "
+                "a wakeup proxy, not an exact wakeup count",
+            "ipc_ping_definition":
+                "direct Unix-socket connect/send/reply round trip after "
+                "the idle sample",
+            "isolation":
+                "fresh temporary HOME, XDG config/cache/data/runtime, "
+                "no inherited session D-Bus address",
+        },
+        "limitations": [
+            "Xvfb software display; not physical GPU or monitor timing",
+            "core process only; not a full login session",
+            "minimal test WM is not Openbox or another production WM",
+            "shared-host CPU noise can affect startup and ping latency",
+        ],
+        "summary": aggregate(runs),
+        "runs": runs,
+    }
+    text = json.dumps(report, indent=2) + "\n"
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(text)
+    sys.stdout.write(text)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

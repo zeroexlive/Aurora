@@ -124,7 +124,7 @@ transitions, spring curves, palette interpolation, compositor effects and
 Wayland remain future work. CUI and GIO D-Bus builds remain unverified.
 
 ## 0.19 Alpha — compatibility and release engineering
-Xlib remains the default. New `aurora-doctor` reports available runtime utilities; `tests/benchmark.py BUILD_DIR [SECONDS]` measures core RSS and CPU ticks in isolated Xvfb. `tests/session-smoke.py PREFIX` exercises a staged session (non-root). Build a distribution-native DEB using `bash packaging/build-deb.sh` (requires dpkg-dev and build dependencies). See `docs/RELEASE-GATE.md` before installation. This is not a stable release.
+Xlib remains the default. New `aurora-doctor` reports available runtime utilities; `tests/benchmark.py BUILD_DIR [SECONDS]` measures core RSS and CPU ticks in isolated Xvfb. The 0.25 benchmark harness also records repeated startup, PSS/USS, idle CPU, context switches, IPC latency, environment and methodology; see `docs/PERFORMANCE.md`. `tests/session-smoke.py PREFIX` exercises a staged session (non-root). Build a distribution-native DEB using `bash packaging/build-deb.sh` (requires dpkg-dev and build dependencies). See `docs/RELEASE-GATE.md` before installation. This is not a stable release.
 
 ## 0.20 Alpha — Visual overhaul (first increment)
 - Shared procedural pictograms replace letter placeholders in Dock and category cards in Launcher; the panel logo and search field have graphical symbols.

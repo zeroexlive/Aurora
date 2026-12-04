@@ -145,7 +145,10 @@ under Openbox on a real session is still outstanding.
 
 - Multi-output, hotplug, DPI scaling, per-monitor struts.
 - x86_64, ARM64 and ARMv7 verification on real targets or emulation.
-- Repeatable performance measurement with methodology recorded.
+- Repeatable performance measurement with methodology recorded:
+  benchmark harness and Xlib/CUI Xvfb baselines added 2026-12-04
+  (`docs/PERFORMANCE.md`); longer/workload/full-session and ARM
+  measurements remain.
 
 ## 0.26 — Wayland integration
 
