@@ -23,6 +23,24 @@ import tempfile
 import time
 
 PROFILES = ("lite", "balanced", "ultra")
+WORKLOAD_COMMANDS = {
+    "idle": (),
+    "surfaces": (
+        "launcher", "launcher", "toggle", "toggle",
+        "mission", "mission",
+        "notifications toggle", "notifications toggle",
+    ),
+    "wallpaper": (
+        "wallpaper fit", "wallpaper stretch",
+        "wallpaper center", "wallpaper fill",
+    ),
+    "status": ("status",),
+    "window-churn": (),
+}
+WORKLOAD_COMMANDS["mixed"] = (
+    WORKLOAD_COMMANDS["surfaces"] + WORKLOAD_COMMANDS["wallpaper"] +
+    WORKLOAD_COMMANDS["status"])
+WORKLOADS = tuple(WORKLOAD_COMMANDS)
 SOURCE = pathlib.Path(__file__).resolve().parents[1]
 
 
@@ -146,6 +164,74 @@ def ipc_command(socket_path, command, timeout=2.0):
     return reply, (time.monotonic() - started) * 1000.0
 
 
+def workload_commands(name, operations):
+    sequence = WORKLOAD_COMMANDS[name]
+    if not sequence or operations <= 0:
+        return []
+    return [sequence[index % len(sequence)]
+            for index in range(operations)]
+
+
+def latency_summary(samples):
+    return {
+        "samples": samples,
+        "count": len(samples),
+        "median": (round(statistics.median(samples), 3)
+                   if samples else None),
+        "p95": (round(percentile(samples, 0.95), 3)
+                if samples else None),
+        "max": max(samples) if samples else None,
+    }
+
+
+def run_workload(socket_path, name, operations, seconds,
+                 client_binary=None, env=None):
+    """Run a workload spread across the sample window.
+
+    IPC workloads measure synchronous command round trips, which
+    include the shell work done before it replies. Window churn
+    measures test-client process launch to its mapped-window banner,
+    then terminates the client; shell CPU/memory are sampled by the
+    caller around the whole window.
+    """
+    if name == "idle" or operations <= 0:
+        time.sleep(seconds)
+        return {"name": name, "operations": 0,
+                "latency_ms": latency_summary([])}
+    interval = seconds / operations
+    samples = []
+    for index in range(operations):
+        started = time.monotonic()
+        if name == "window-churn":
+            if client_binary is None:
+                raise RuntimeError("window-churn needs nested-wm client")
+            client = subprocess.Popen(
+                [str(client_binary), "client",
+                 f"Benchmark {index}", "AuroraBenchmark"],
+                env=env, stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL, text=True)
+            try:
+                banner = read_line_with_timeout(
+                    client.stdout, 5, "benchmark client")
+                if not banner.startswith("CLIENT "):
+                    raise RuntimeError(
+                        f"unexpected client banner: {banner!r}")
+            finally:
+                stop_process(client)
+        else:
+            command = workload_commands(name, operations)[index]
+            reply, _ = ipc_command(socket_path, command, timeout=5)
+            if reply.startswith("ERR"):
+                raise RuntimeError(
+                    f"workload command {command!r} failed: {reply!r}")
+        samples.append(round((time.monotonic() - started) * 1000.0, 3))
+        remaining = interval - (time.monotonic() - started)
+        if remaining > 0:
+            time.sleep(remaining)
+    return {"name": name, "operations": operations,
+            "latency_ms": latency_summary(samples)}
+
+
 def wait_for_startup(socket_path, process, timeout=10.0):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -187,7 +273,7 @@ def stop_process(process, timeout=3.0):
 
 
 def run_once(build, resolution, profiles, seconds, settle, ping_samples,
-             use_wm):
+             use_wm, workload="idle", workload_operations=40):
     width, height = resolution
     with tempfile.TemporaryDirectory(prefix="aurora-benchmark-") as temp:
         root = pathlib.Path(temp)
@@ -251,7 +337,13 @@ def run_once(build, resolution, profiles, seconds, settle, ping_samples,
                     starts = {name: process_sample(process.pid)
                               for name, process in processes.items()}
                     sample_started = time.monotonic()
-                    time.sleep(seconds)
+                    workload_result = run_workload(
+                        socket_path, workload, workload_operations,
+                        seconds,
+                        client_binary=(build / "nested-wm"
+                                       if workload == "window-churn"
+                                       else None),
+                        env=env)
                     elapsed = time.monotonic() - sample_started
                     ends = {name: process_sample(process.pid)
                             for name, process in processes.items()}
@@ -272,14 +364,8 @@ def run_once(build, resolution, profiles, seconds, settle, ping_samples,
                                 starts[name], ends[name], elapsed)
                             for name in processes
                         },
-                        "ipc_ping_ms": {
-                            "samples": ping_ms,
-                            "median": (round(statistics.median(ping_ms), 3)
-                                       if ping_ms else None),
-                            "p95": (round(percentile(ping_ms, 0.95), 3)
-                                    if ping_ms else None),
-                            "max": max(ping_ms) if ping_ms else None,
-                        },
+                        "workload": workload_result,
+                        "ipc_ping_ms": latency_summary(ping_ms),
                     })
 
                 reply, _ = ipc_command(socket_path, "quit")
@@ -346,8 +432,23 @@ def aggregate(runs):
                 }
             ping_samples = [sample for profile in profiles
                             for sample in profile["ipc_ping_ms"]["samples"]]
+            workload_samples = [
+                sample for profile in profiles
+                for sample in profile.get("workload", {})
+                .get("latency_ms", {}).get("samples", [])]
             entry["profiles"][profile_name] = {
                 "processes": processes,
+                "workload": {
+                    "name": profiles[0].get("workload", {}).get(
+                        "name", "idle"),
+                    "operations": summarize([
+                        profile.get("workload", {}).get("operations")
+                        for profile in profiles]),
+                    "latency_ms": {
+                        key: value for key, value in
+                        latency_summary(workload_samples).items()
+                        if key != "samples"},
+                },
                 "ipc_ping_ms": {
                     "count": len(ping_samples),
                     "median": (round(statistics.median(ping_samples), 3)
@@ -462,6 +563,10 @@ def parse_args(argv):
                         help="profile to measure; repeatable (default: all)")
     parser.add_argument("--settle-seconds", type=float, default=0.5)
     parser.add_argument("--ping-samples", type=int, default=50)
+    parser.add_argument("--workload", choices=WORKLOADS, default="idle",
+                        help="workload during each sample (default: idle)")
+    parser.add_argument("--workload-operations", type=int, default=40,
+                        help="operations spread across each sample")
     parser.add_argument("--wm", choices=("none", "nested"), default="none",
                         help="run the minimal EWMH test WM")
     parser.add_argument("--output", type=pathlib.Path,
@@ -482,6 +587,10 @@ def parse_args(argv):
         parser.error("--settle-seconds must be between 0 and 10")
     if not 0 <= args.ping_samples <= 1000:
         parser.error("--ping-samples must be between 0 and 1000")
+    if not 1 <= args.workload_operations <= 1000:
+        parser.error("--workload-operations must be between 1 and 1000")
+    if args.workload == "window-churn" and args.wm != "nested":
+        parser.error("window-churn workload requires --wm nested")
     return args
 
 
@@ -491,7 +600,8 @@ def main(argv=None):
     for name in ("aurora-native", "aurora-ctl"):
         if not (build / name).is_file():
             raise SystemExit(f"missing benchmark binary: {build / name}")
-    if args.wm == "nested" and not (build / "nested-wm").is_file():
+    if (args.wm == "nested" or args.workload == "window-churn") and \
+            not (build / "nested-wm").is_file():
         raise SystemExit(f"missing test WM: {build / 'nested-wm'}")
     if not shutil.which("Xvfb"):
         raise SystemExit("Xvfb is required")
@@ -502,16 +612,27 @@ def main(argv=None):
             runs.append(run_once(
                 build, resolution, args.profiles, args.seconds,
                 args.settle_seconds, args.ping_samples,
-                args.wm == "nested"))
+                args.wm == "nested", args.workload,
+                args.workload_operations))
 
     report = {
-        "schema_version": 2,
+        "schema_version": 3,
         "environment": environment_metadata(build, args.wm == "nested"),
         "methodology": {
             "runs_per_resolution": args.runs,
             "resolutions": [f"{w}x{h}" for w, h in args.resolutions],
             "profiles": args.profiles,
             "idle_sample_seconds_per_profile": args.seconds,
+            "sample_seconds_per_profile": args.seconds,
+            "workload": args.workload,
+            "workload_operations_per_profile": (
+                0 if args.workload == "idle"
+                else args.workload_operations),
+            "workload_definition": (
+                "operations spread evenly across the sample; IPC "
+                "latency is the synchronous command round trip; "
+                "window-churn latency is test-client launch to "
+                "mapped-window banner, then client termination"),
             "settle_seconds_after_profile_change": args.settle_seconds,
             "startup_definition":
                 "process launch to first successful direct IPC ping",

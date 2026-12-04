@@ -33,17 +33,30 @@ metrics = benchmark.interval_metrics(start, end, 2.0)
 assert metrics["rss_kib_delta"] == 100
 assert metrics["voluntary_context_switches_per_second"] == 10
 
+assert benchmark.workload_commands("idle", 10) == []
+assert benchmark.workload_commands("wallpaper", 5) == [
+    "wallpaper fit", "wallpaper stretch", "wallpaper center",
+    "wallpaper fill", "wallpaper fit"]
+assert len(benchmark.workload_commands("mixed", 13)) == 13
+assert benchmark.latency_summary([1.0, 2.0, 3.0])["p95"] == 3.0
+
 runs = [{
     "resolution": "1280x800",
     "startup_ms": 50,
     "profiles": [{
         "profile": "lite",
         "processes": {"core": metrics},
+        "workload": {"name": "mixed", "operations": 13,
+                     "latency_ms": {"samples": [2.0, 4.0]}},
         "ipc_ping_ms": {"samples": [1.0, 2.0, 3.0]},
     }],
 }]
 summary = benchmark.aggregate(runs)
 assert summary["1280x800"]["startup_ms"]["median"] == 50
 assert summary["1280x800"]["profiles"]["lite"]["ipc_ping_ms"]["p95"] == 3.0
+workload = summary["1280x800"]["profiles"]["lite"]["workload"]
+assert workload["name"] == "mixed"
+assert workload["operations"]["median"] == 13
+assert workload["latency_ms"]["median"] == 3.0
 
 print("benchmark harness tests passed")
