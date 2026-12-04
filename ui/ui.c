@@ -299,23 +299,23 @@ static void label_center(aurora_ui*u,int x,int y,int size,uint32_t c,const char*
 static void paint(aurora_ui*u,ui_surface s,const ui_state*st){int w=u->width*100/u->scale,h=u->height*100/u->scale;char clock[48],space[40];time_t now=time(NULL);struct tm t;localtime_r(&now,&t);strftime(clock,sizeof clock,st->clock_12h?"%a %d %b   %I:%M %p":"%a %d %b   %H:%M",&t);snprintf(space,sizeof space,"Workspace %lu",st->workspace+1);
  rect(u,0,0,w,h,0,AURORA_BG);
  if(s==UI_PANEL){
-  for(int y=0;y<h;y+=4)rect(u,0,y,w,4,0,blend(AURORA_PRIMARY,0x14092e,55+(unsigned)(y*25/(h?h:1))));
-  rect(u,0,h-1,w,1,0,blend(AURORA_PRIMARY,0xffffff,35));
+  for(int y=0;y<h;y+=4)rect(u,0,y,w,4,0,blend(AURORA_SURFACE,0xffffff,40+(unsigned)(y*30/(h?h:1))));
+  rect(u,0,h-1,w,1,0,AURORA_BORDER);
   rect(u,8,4,28,28,10,AURORA_PRIMARY);label_center(u,8,8,17,0xffffff,"A",28);
-  label(u,44,9,15,0xffffff,"Aurora");
-  if(w>=700){label(u,118,10,13,0xf3eaff,"Apps");label(u,162,10,13,0xf3eaff,"Workspaces");
+  label(u,44,9,15,AURORA_TEXT,"Aurora");
+  if(w>=700){label(u,118,10,13,AURORA_MUTED,"Apps");label(u,162,10,13,AURORA_MUTED,"Workspaces");
    unsigned long n=st->count>5?5:st->count;
-   for(unsigned long i=0;i<n;i++){int x=252+(int)i*30;rect(u,x,7,26,22,11,i==st->workspace?0xffffff:blend(AURORA_PRIMARY,0x14092e,35));char num[8];snprintf(num,sizeof num,"%lu",i+1);label_center(u,x,10,12,i==st->workspace?AURORA_INK:0xffffff,num,26);}
-   for(int i=0;st->taskbar_on&&i<st->taskbar_count;i++){int bx,bw;if(!taskbar_button_rect(w,(size_t)st->taskbar_count,(size_t)i,&bx,&bw))break;const struct ui_taskbar_entry*e=&st->taskbar[i];uint32_t bg=e->active?0xffffff:blend(AURORA_PRIMARY,0x14092e,e->minimized?70:35);rect(u,bx,5,bw,26,9,bg);if(e->urgent)rect(u,bx,29,bw,3,1,0xffb84d);if(!draw_app_icon(u,bx+5,8,20,e->icon,bg))rect(u,bx+5,8,20,20,6,AURORA_TONAL);if(bw>=84)label_fit(u,bx+30,10,12,e->active?AURORA_INK:e->minimized?0xb9a8d9:0xffffff,e->title,bw-36);}
-   if(st->taskbar_on&&st->taskbar_overflow>0){char more[16];snprintf(more,sizeof more,"+%d",st->taskbar_overflow);label(u,w/2-118,10,12,0xd9c8f5,more);}
-   label_center(u,w/2-110,9,14,0xffffff,clock,220);
-  }else if(w>=420)label(u,w-270,10,13,0xffffff,clock);
-  if(w>=1000)for(int i=0;i<st->sni_count&&i<8;i++){int ix=w-360-26*(st->sni_count-i);if(!draw_app_icon(u,ix,6,24,st->sni_icons[i],blend(AURORA_PRIMARY,0x14092e,60)))rect(u,ix,6,24,24,8,AURORA_TONAL);}
+   for(unsigned long i=0;i<n;i++){int x=252+(int)i*30;rect(u,x,7,26,22,11,i==st->workspace?AURORA_PRIMARY:AURORA_TONAL);char num[8];snprintf(num,sizeof num,"%lu",i+1);label_center(u,x,10,12,i==st->workspace?0xffffff:AURORA_INK,num,26);}
+   for(int i=0;st->taskbar_on&&i<st->taskbar_count;i++){int bx,bw;if(!taskbar_button_rect(w,(size_t)st->taskbar_count,(size_t)i,&bx,&bw))break;const struct ui_taskbar_entry*e=&st->taskbar[i];uint32_t bg=e->active?AURORA_PRIMARY:AURORA_TONAL;rect(u,bx,5,bw,26,9,bg);if(e->urgent)rect(u,bx,29,bw,3,1,0xffb84d);if(!draw_app_icon(u,bx+5,8,20,e->icon,bg))rect(u,bx+5,8,20,20,6,AURORA_TONAL);if(bw>=84)label_fit(u,bx+30,10,12,e->active?0xffffff:AURORA_INK,e->title,bw-36);}
+   if(st->taskbar_on&&st->taskbar_overflow>0){char more[16];snprintf(more,sizeof more,"+%d",st->taskbar_overflow);label(u,w/2-118,10,12,AURORA_MUTED,more);}
+   label_center(u,w/2-110,9,14,AURORA_TEXT,clock,220);
+  }else if(w>=420)label(u,w-270,10,13,AURORA_TEXT,clock);
+  if(w>=1000)for(int i=0;i<st->sni_count&&i<8;i++){int ix=w-360-26*(st->sni_count-i);if(!draw_app_icon(u,ix,6,24,st->sni_icons[i],AURORA_SURFACE))rect(u,ix,6,24,24,8,AURORA_TONAL);}
   rect(u,w-110,4,96,28,14,st->popup?AURORA_PRIMARY:AURORA_TONAL);label_center(u,w-110,10,13,st->popup?0xffffff:AURORA_INK,"Controls",96);
  }
 
  else if(s==UI_DOCK){
-  panel(u,3,3,w-7,h-7,28,st->profile);
+  panel(u,3,3,w-7,h-7,40,st->profile);
   const uint32_t colors[]={0xE5B85F,0x68B7ED,0x78C7A8,0xC89CF2,0xC5C9E9};
   static const char *const dock_icons[][3]={{"system-file-manager","file-manager","folder"},{"web-browser","internet-web-browser","browser"},{"utilities-terminal","terminal",NULL},{"text-editor","accessories-text-editor","editor"},{"preferences-system","system-settings","preferences-desktop"}};
   int slot=(w-24)/DOCK_COUNT;
@@ -330,7 +330,7 @@ static void paint(aurora_ui*u,ui_surface s,const ui_state*st){int w=u->width*100
   }
  }
  else if(s==UI_LAUNCHER){
-  panel(u,5,5,w-12,h-12,28,st->profile);
+  panel(u,5,5,w-12,h-12,34,st->profile);
   rect(u,24,20,44,44,14,AURORA_PRIMARY);label_center(u,24,28,24,0xffffff,"A",44);
   rect(u,80,22,w-196,40,20,AURORA_BG);
   rect(u,96,34,13,13,7,AURORA_MUTED);rect(u,98,36,9,9,5,AURORA_BG);icon_line(u,92,31,24,13,13,19,19,AURORA_MUTED);
@@ -353,7 +353,7 @@ static void paint(aurora_ui*u,ui_surface s,const ui_state*st){int w=u->width*100
   pill(u,w-174,h-42,70,30,"Prev",false);pill(u,w-98,h-42,70,30,"Next",false);
  }
  else if(s==UI_POPUP){
-  panel(u,5,5,w-12,h-12,28,st->profile);
+  panel(u,5,5,w-12,h-12,34,st->profile);
   label(u,22,16,22,AURORA_TEXT,"Control Center");pill(u,270,16,70,32,"Close",false);
   const control_state*c=&st->controls;char b[128];
   rect(u,20,60,154,54,16,c->wifi==1?AURORA_PRIMARY:AURORA_TONAL);label(u,34,68,15,c->wifi==1?0xffffff:AURORA_INK,"Wi-Fi");label(u,34,90,12,c->wifi==1?0xffffff:AURORA_MUTED,c->wifi<0?"Unavailable":c->wifi?"On":"Off");
