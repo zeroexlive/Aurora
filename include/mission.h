@@ -2,7 +2,7 @@
 #define AURORA_MISSION_H
 #include <X11/Xlib.h>
 #include <stdbool.h>
-typedef struct { Display *d; Window root, win; GC gc; int w,h; unsigned long space,count; Window items[256]; int n,page; bool open; } mission;
+typedef struct { Display *d; Window root, win; GC gc; int w,h; unsigned long space,count; Window items[256]; int n,page,selected; bool open; } mission;
 void mission_init(mission *,Display *,Window,int,int);
 void mission_close(mission *);
 void mission_toggle(mission *);

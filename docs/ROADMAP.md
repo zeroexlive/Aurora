@@ -139,7 +139,7 @@ under Openbox on a real session is still outstanding.
   added 2026-12-04; multi-select and tabs (Ctrl+T/W/Tab, click to switch) added 2026-12-04; PNG thumbnails added 2026-12-04.
 - Clipboard GUI with opt-in capture added 2026-12-04;
   screenshot selection polish done 2026-12-04;
-  mission control improvements.
+  mission control keyboard navigation done 2026-12-04; 0.24 complete.
 
 ## 0.25 — Hardware and performance
 
