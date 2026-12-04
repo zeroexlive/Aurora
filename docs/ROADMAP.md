@@ -125,7 +125,9 @@ under Openbox on a real session is still outstanding.
   Hibernate with interactive polkit, two-step IPC confirmation
   (power + power-confirm within 10s). Battery low warnings
   (20/10/5%) and optional idle suspend added 2026-12-04.
-  Locker and supervisor/IPC hardening remain.
+  Locker (fullscreen grab, PAM via dlopen, fail closed,
+  aurora-ctl lock) added 2026-12-04; not yet proven in a real
+  display-manager session. Supervisor/IPC hardening remains.
 
 ## 0.24 — Applications and productivity
 
