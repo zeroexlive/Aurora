@@ -319,14 +319,12 @@ static void paint(aurora_ui*u,ui_surface s,const ui_state*st){int w=u->width*100
   const uint32_t colors[]={0xE5B85F,0x68B7ED,0x78C7A8,0xC89CF2,0xC5C9E9};
   static const char *const dock_icons[][3]={{"system-file-manager","file-manager","folder"},{"web-browser","internet-web-browser","browser"},{"utilities-terminal","terminal",NULL},{"text-editor","accessories-text-editor","editor"},{"preferences-system","system-settings","preferences-desktop"}};
   int slot=(w-24)/DOCK_COUNT;
-  for(int i=0;i<DOCK_COUNT;i++){int x=12+i*slot;int size=st->dock_sizes[i]?st->dock_sizes[i]:48;int ix=x+(slot-size)/2,iy=7+(52-size)/2;
+  for(int i=0;i<DOCK_COUNT;i++){int x=12+i*slot;int size=st->dock_sizes[i]?st->dock_sizes[i]+8:56;int ix=x+(slot-size)/2,iy=(h-size)/2-4;
    int icon_count=dock_icons[i][2]?3:2;const launch_app*pinned=st->dock_apps[i];
    bool drew=pinned?draw_app_icon(u,ix,iy,size,pinned->icon,AURORA_SURFACE):draw_app_icon_names(u,ix,iy,size,dock_icons[i],icon_count,AURORA_SURFACE);
    if(!drew){rect(u,ix,iy,size,size,14,colors[i]);pictogram(u,ix+size/5,iy+size/5,size*3/5,i,0x263044,colors[i]);}
-   const char*names[]={"Files","Browser","Terminal","Editor","Settings"};
-   label_center(u,x,61,12,AURORA_TEXT,pinned?pinned->name:names[i],slot);
    int dots=st->dock_windows[i]>3?3:st->dock_windows[i];
-   for(int k=0;k<dots;k++)rect(u,x+slot/2-(dots*9-2)/2+k*9,79,7,4,2,AURORA_PRIMARY);
+   for(int k=0;k<dots;k++)rect(u,x+slot/2-(dots*9-2)/2+k*9,h-12,7,4,2,AURORA_PRIMARY);
   }
  }
  else if(s==UI_LAUNCHER){
