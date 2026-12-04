@@ -127,7 +127,9 @@ under Openbox on a real session is still outstanding.
   (20/10/5%) and optional idle suspend added 2026-12-04.
   Locker (fullscreen grab, PAM via dlopen, fail closed,
   aurora-ctl lock) added 2026-12-04; not yet proven in a real
-  display-manager session. Supervisor/IPC hardening remains.
+  display-manager session. IPC hardening (SO_PEERCRED peer
+  check, stale-socket reclaim, symlink rejection) added
+  2026-12-04; 0.23 complete.
 
 ## 0.24 — Applications and productivity
 

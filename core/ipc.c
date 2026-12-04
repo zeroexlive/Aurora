@@ -1,3 +1,4 @@
+#define _GNU_SOURCE
 #include "ipc.h"
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -10,6 +11,7 @@
 #include <errno.h>
 #include <poll.h>
 #include <time.h>
+#include <sys/types.h>
 int ipc_path(char *out,size_t cap){
  const char *base=getenv("AURORA_IPC_RUNTIME"); if(!base||!*base)base=getenv("XDG_RUNTIME_DIR"); char dir[256]; struct stat st;
  if(!base||!*base||stat(base,&st)||st.st_uid!=getuid()||!S_ISDIR(st.st_mode)||(st.st_mode&077)) {errno=EPERM;return -1;}
@@ -25,7 +27,23 @@ static int endpoint(const char *path,int server){
  else if(connect(fd,(struct sockaddr*)&a,sizeof a)<0){close(fd);return -1;}
  return fd;
 }
-int ipc_listen(const char *path){return endpoint(path,1);}int ipc_connect(const char *path){return endpoint(path,0);}
+int ipc_peer_is_self(int fd){
+ struct ucred cred; socklen_t len=sizeof cred;
+ if(getsockopt(fd,SOL_SOCKET,SO_PEERCRED,&cred,&len))return 0;
+ return cred.uid==getuid();
+}
+int ipc_listen(const char *path){
+ struct stat st;
+ if(lstat(path,&st)==0){
+  /* Never follow or replace a symlink or foreign file. */
+  if(!S_ISSOCK(st.st_mode)||st.st_uid!=getuid()){errno=EPERM;return -1;}
+  int probe=endpoint(path,0);
+  if(probe>=0){close(probe);errno=EADDRINUSE;return -1;}
+  if(errno!=ECONNREFUSED)return -1;
+  unlink(path); /* stale socket from a crashed instance */
+ }
+ return endpoint(path,1);
+}int ipc_connect(const char *path){return endpoint(path,0);}
 static long long monotonic_ms(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return -1;return (long long)t.tv_sec*1000+t.tv_nsec/1000000;}
 int ipc_read(int fd,char *out,size_t cap){
  size_t n=0;long long start=monotonic_ms();if(start<0)return -1;
