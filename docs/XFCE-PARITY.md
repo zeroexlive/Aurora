@@ -33,8 +33,8 @@ parity, P2 = goodies/polish, P3 = niche or later.
 | Status | Rows |
 | --- | ---: |
 | Done | 4 |
-| Partial | 128 |
-| Missing | 50 |
+| Partial | 129 |
+| Missing | 49 |
 | External dependency | 4 |
 | Total | 186 |
 
@@ -138,7 +138,7 @@ trash, removable media, network browsing, bulk rename, properties.
 | Archives compress and extract | Partial | Archive button: compress selection to .tar.gz, extract tar/zip with traversal/symlink validation (`core/archive.c`) | No archive browsing, no format choice | P1: browse + formats |
 | Recursive search | Partial | File Search app: bounded recursive name search under home, click opens | No content search or filters | P2: filters |
 | Thumbnails | Partial | PNG thumbnails with bounded cache in Files | No JPEG/video/PDF thumbnails, no shared thumbnail cache spec | P1: JPEG and freedesktop thumbnail cache |
-| Properties and permissions | Missing | None | No size, owner, permissions, open-with, emblems dialog | P1: properties dialog |
+| Properties and permissions | Partial | Press i in Files: name, type, size, mode, owner, modified in status line | No editable permissions, open-with, emblems dialog | P1: properties dialog |
 | Open With and MIME choice | Partial | Opens via xdg-open | No Open With menu, no default-app choice from Files | P0: Open With dialog |
 | Drag and drop | Missing | None | No drag between Files windows, desktop, dock, or other apps | P1: XDND in Files |
 | Undo and redo | Missing | Conflict refusal prevents some loss | No undo for rename/move/trash | P2: operation journal |
