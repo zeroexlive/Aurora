@@ -303,5 +303,6 @@ Raw reports:
 - Hour-scale soak and Files GUI interaction/thumbnail workloads.
 - Frame/input latency on a real display; Xvfb cannot establish this.
 - Real login-session breakdown with Openbox and real services.
-- ARM64/ARMv7 measurements on real targets or clearly labelled
-  emulation. No ARM result is claimed by this baseline.
+- ARM64/ARMv7 performance measurements on real targets. ARM
+  cross-build and qemu-user exercise are recorded in
+  `docs/ARM.md`; emulation timing is not claimed as performance.

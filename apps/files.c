@@ -13,6 +13,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include "design_tokens.h"
@@ -46,7 +47,18 @@ static void draw(void);
 static void paste_progress(const char *path,size_t done,void *data){(void)path;(void)data;snprintf(status,sizeof status,"Copying... %zu items",done);draw();}
 static void paste(void){if(!clip_count){msg("Copy or cut items first");return;}size_t done=0,conflicts=0,failed=0;for(size_t i=0;i<clip_count;i++){char dst[PATH_MAX];if(join(dst,path,strrchr(clip[i],'/')+1)){failed++;continue;}bool ok=cut?fileops_move(clip[i],dst,paste_progress,NULL):fileops_copy(clip[i],dst,paste_progress,NULL);if(ok)done++;else if(errno==EEXIST)conflicts++;else failed++;}if(cut&&done)clip_count=0;snprintf(status,sizeof status,"Pasted %zu, %zu conflicts (not overwritten), %zu failed",done,conflicts,failed);scan();}
 static void begin(int m){mode=m;edit[0]=0;if(m==3&&selected>=0)snprintf(edit,sizeof edit,"%s",items[selected].name);}
-static void apply(void){char src[PATH_MAX],dst[PATH_MAX];int m=mode;mode=0;if(m==1){snprintf(query,sizeof query,"%s",edit);scan();return;}if(m==4){if(chosen(src)){run("gio","trash",src);msg("Trash requested; refresh to check result");}return;}if(!valid(edit)||join(dst,path,edit)){msg("Invalid name");return;}if(m==2){if(mkdir(dst,0755))err();else msg("Folder created");}else if(m==3&&chosen(src)){/* Linux no-replace rename via renameat2 */if(renameat2(AT_FDCWD,src,AT_FDCWD,dst,RENAME_NOREPLACE))err();else msg("Renamed");}scan();}
+#ifndef RENAME_NOREPLACE
+#define RENAME_NOREPLACE 1
+#endif
+/* renameat2 wrapper: musl has no libc declaration, use the syscall. */
+static int rename_noreplace(const char *src,const char *dst){
+#ifdef SYS_renameat2
+ return (int)syscall(SYS_renameat2,AT_FDCWD,src,AT_FDCWD,dst,RENAME_NOREPLACE);
+#else
+ (void)src;(void)dst;errno=ENOSYS;return -1;
+#endif
+}
+static void apply(void){char src[PATH_MAX],dst[PATH_MAX];int m=mode;mode=0;if(m==1){snprintf(query,sizeof query,"%s",edit);scan();return;}if(m==4){if(chosen(src)){run("gio","trash",src);msg("Trash requested; refresh to check result");}return;}if(!valid(edit)||join(dst,path,edit)){msg("Invalid name");return;}if(m==2){if(mkdir(dst,0755))err();else msg("Folder created");}else if(m==3&&chosen(src)){/* Linux no-replace rename via renameat2 */if(rename_noreplace(src,dst))err();else msg("Renamed");}scan();}
 static int sc(int v){return aurora_scale_px(scale,v);}
 static void fill(int x,int y,int a,int b,unsigned long c){if(a<=0||b<=0)return;XSetForeground(d,gc,c);XFillRectangle(d,w,gc,sc(x),sc(y),(unsigned)sc(a),(unsigned)sc(b));}
 static void text(int x,int y,const char*s,unsigned long c,int limit){char b[512];size_t n=strlen(s);if(limit<0)limit=0;if(n>(size_t)limit)n=(size_t)limit;if(n>=sizeof b)n=sizeof b-1;for(size_t i=0;i<n;i++)b[i]=(unsigned char)s[i]<32?'?':s[i];XSetForeground(d,gc,c);XDrawString(d,w,gc,sc(x),sc(y),b,(int)n);}
