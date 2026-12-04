@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=File Search
+Exec=aurora-utilities search
+Icon=system-search
+Categories=Utility;

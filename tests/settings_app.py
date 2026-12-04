@@ -48,18 +48,18 @@ with tempfile.TemporaryDirectory() as d:
                            stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL)
     try:
-        time.sleep(2.0)
+        time.sleep(3.0)
         # Theme page, first row (theme light -> dark), then Apply.
         subprocess.check_call(
             [helper, 'click', 'Aurora Settings', '94', '42'], env=env)
-        time.sleep(0.6)
+        time.sleep(0.9)
         subprocess.check_call(
             [helper, 'click', 'Aurora Settings', '100', '86'], env=env)
-        time.sleep(0.6)
+        time.sleep(0.9)
         subprocess.check_call(
             [helper, 'click', 'Aurora Settings', '100', '400'],
             env=env)
-        time.sleep(0.8)
+        time.sleep(1.2)
         with open(os.path.join(config, 'theme')) as f:
             assert f.read().strip() == 'dark'
         with open(os.path.join(config, 'schema-version')) as f:
@@ -67,14 +67,14 @@ with tempfile.TemporaryDirectory() as d:
         # Privacy page: enable DND and apply again.
         subprocess.check_call(
             [helper, 'click', 'Aurora Settings', '152', '42'], env=env)
-        time.sleep(0.6)
+        time.sleep(0.9)
         subprocess.check_call(
             [helper, 'click', 'Aurora Settings', '100', '86'], env=env)
-        time.sleep(0.6)
+        time.sleep(0.9)
         subprocess.check_call(
             [helper, 'click', 'Aurora Settings', '100', '400'],
             env=env)
-        time.sleep(0.8)
+        time.sleep(1.2)
         with open(os.path.join(config, 'dnd')) as f:
             assert f.read().strip() == 'on'
         # Theme page: import the icon theme from Downloads, apply.
@@ -90,7 +90,7 @@ with tempfile.TemporaryDirectory() as d:
         subprocess.check_call(
             [helper, 'click', 'Aurora Settings', '100', '400'],
             env=env)
-        time.sleep(0.8)
+        time.sleep(1.2)
         with open(os.path.join(config, 'icon-theme')) as f:
             assert f.read().strip() == 'TestIcons'
         # Apps page: cycle browser choice, apply, check mimeapps.

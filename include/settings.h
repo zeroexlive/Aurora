@@ -11,7 +11,7 @@
  * the first transactional apply.
  */
 #define SETTINGS_SCHEMA_VERSION 1
-#define SETTINGS_TRANSACTION_MAX 24
+#define SETTINGS_TRANSACTION_MAX 32
 #define SETTINGS_VALUE_MAX 1024
 
 bool settings_read(const char *key, char *out, size_t cap);

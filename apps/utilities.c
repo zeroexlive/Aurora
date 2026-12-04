@@ -8,6 +8,7 @@
 #include "calc.h"
 #include "calendar.h"
 #include "design_tokens.h"
+#include "filesearch.h"
 #include "font.h"
 #include "palette.h"
 #include "recent.h"
@@ -666,6 +667,67 @@ static int run_recent(void)
     }
 }
 
+/* ---------------- file search ---------------- */
+
+static int run_search(void)
+{
+    static char paths[FILESEARCH_MAX][1024];
+    static char query[128];
+    size_t count = 0;
+    open_window("Aurora File Search", 640, 600);
+    for (;;) {
+        while (XPending(display)) {
+            XEvent e;
+            XNextEvent(display, &e);
+            if (e.type == ButtonPress) {
+                int y = aurora_logical_px(scale, e.xbutton.y);
+                int row = (y - 124) / 40;
+                if (row >= 0 && (size_t)row < count &&
+                    fork() == 0) {
+                    setsid();
+                    execlp("xdg-open", "xdg-open", paths[row],
+                           (char *)NULL);
+                    _exit(127);
+                }
+            }
+            if (e.type == KeyPress) {
+                KeySym key;
+                char buf[16];
+                int n = XLookupString(&e.xkey, buf, sizeof buf,
+                                      &key, NULL);
+                if (key == XK_Escape)
+                    return 0;
+                if (key == XK_Return) {
+                    const char *home = getenv("HOME");
+                    count = filesearch(home ? home : "/", query,
+                                       paths, FILESEARCH_MAX);
+                } else if (key == XK_BackSpace) {
+                    size_t len = strlen(query);
+                    if (len)
+                        query[len - 1] = '\0';
+                } else if (n == 1 && buf[0] >= 32 && buf[0] < 127 &&
+                           strlen(query) + 1 < sizeof query) {
+                    size_t len = strlen(query);
+                    query[len] = buf[0];
+                    query[len + 1] = '\0';
+                }
+            }
+        }
+        fill(0, 0, win_w, win_h, AURORA_BG);
+        text(24, 44, "File Search", AURORA_TEXT, 22);
+        fill(20, 60, win_w - 40, 40, AURORA_SURFACE);
+        text(36, 86, query[0] ? query : "Type a name, press Enter",
+             query[0] ? AURORA_TEXT : AURORA_MUTED, 15);
+        for (size_t i = 0; i < count && i < 11; i++) {
+            int y = 124 + (int)i * 40;
+            fill(20, y, win_w - 40, 34, AURORA_SURFACE);
+            text(36, y + 23, paths[i], AURORA_TEXT, 13);
+        }
+        XFlush(display);
+        usleep(100000);
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
@@ -680,6 +742,8 @@ int main(int argc, char **argv)
         return run_notes(argc > 2 ? argv[2] : NULL);
     if (!strcmp(argv[1], "tasks"))
         return run_tasks();
+    if (!strcmp(argv[1], "search"))
+        return run_search();
     if (!strcmp(argv[1], "recent"))
         return run_recent();
     if (!strcmp(argv[1], "autostart"))

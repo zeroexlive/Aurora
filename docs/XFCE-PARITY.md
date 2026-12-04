@@ -33,8 +33,8 @@ parity, P2 = goodies/polish, P3 = niche or later.
 | Status | Rows |
 | --- | ---: |
 | Done | 4 |
-| Partial | 122 |
-| Missing | 56 |
+| Partial | 123 |
+| Missing | 55 |
 | External dependency | 4 |
 | Total | 186 |
 
@@ -136,7 +136,7 @@ trash, removable media, network browsing, bulk rename, properties.
 | Volumes mount and eject | Partial | `core/media.c` discovers mounts under media dirs | Does not mount, unmount, eject, or prompt for encrypted volumes | P0: UDisks integration |
 | Network and remote filesystems | Missing | None | No SMB/NFS/SFTP browsing, no Gigolo-style connections | P1: GVfs locations in Files |
 | Archives compress and extract | Partial | Archive button: compress selection to .tar.gz, extract tar/zip with traversal/symlink validation (`core/archive.c`) | No archive browsing, no format choice | P1: browse + formats |
-| Recursive search | Missing | Current-directory search only | No Catfish-style recursive name/content search | P1: recursive search with filters |
+| Recursive search | Partial | File Search app: bounded recursive name search under home, click opens | No content search or filters | P2: filters |
 | Thumbnails | Partial | PNG thumbnails with bounded cache in Files | No JPEG/video/PDF thumbnails, no shared thumbnail cache spec | P1: JPEG and freedesktop thumbnail cache |
 | Properties and permissions | Missing | None | No size, owner, permissions, open-with, emblems dialog | P1: properties dialog |
 | Open With and MIME choice | Partial | Opens via xdg-open | No Open With menu, no default-app choice from Files | P0: Open With dialog |
