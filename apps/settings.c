@@ -54,6 +54,7 @@ static row rows[] = {
     {"wallpaper-path", "Wallpaper", {""}, 1, 0, 1},
     {"dnd", "Do not disturb", {"off", "on"}, 2, 0, 2},
     {"toolkit-integration", "GTK/Qt integration", {"off", "on"}, 2, 0, 2},
+    {"notification-history", "Notification history", {"on", "off"}, 2, 0, 2},
     {"screensaver", "Screen blank (min)",
      {"off", "5", "10", "30"}, 4, 0, 3},
     {"screensaver-mode", "Screensaver", {"off", "clock"}, 2, 0, 3},

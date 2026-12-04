@@ -229,7 +229,7 @@ per-application settings, log.
 | Do Not Disturb | Done | DND setting and IPC, critical bypass | No schedule or per-app exceptions | P2: DND schedule |
 | Per-application settings | Missing | None | Cannot mute or configure individual apps | P2: per-app rules |
 | Icon, image, markup handling | Partial | Icon names recorded, markup stripped safely | No image-data pixmaps, no safe markup rendering | P2: image-data support |
-| Persistent history | Partial | Bounded private log (200) restored at shell start; clear wipes it; transient excluded | No opt-out setting yet | P3: setting |
+| Persistent history | Partial | Bounded private log (200) restored at shell start; clear wipes it; transient excluded; opt-out in Settings Privacy | No per-app history rules | P3: per-app rules |
 
 ## 9. Power, locker, screensaver
 

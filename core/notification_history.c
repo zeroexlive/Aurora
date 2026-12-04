@@ -48,9 +48,36 @@ static void sanitize(char *dst, size_t size, const char *src)
             *c = ' ';
 }
 
+static bool history_enabled(void)
+{
+    const char *config = getenv("XDG_CONFIG_HOME");
+    const char *home = getenv("HOME");
+    char path[PATH_MAX];
+    int written;
+    if (config && config[0] == '/')
+        written = snprintf(path, sizeof path,
+                           "%s/aurora-native/notification-history",
+                           config);
+    else if (home && home[0] == '/')
+        written = snprintf(path, sizeof path,
+                           "%s/.config/aurora-native/notification-history",
+                           home);
+    else
+        return true;
+    if (written < 0 || (size_t)written >= sizeof path)
+        return true;
+    FILE *file = fopen(path, "r");
+    if (!file)
+        return true;
+    char value[16] = "";
+    bool ok = fgets(value, sizeof value, file) != NULL;
+    fclose(file);
+    return !ok || strncmp(value, "off", 3) != 0;
+}
+
 bool notification_history_append(const notice *item, time_t now)
 {
-    if (!item || item->transient)
+    if (!item || item->transient || !history_enabled())
         return false;
     char path[PATH_MAX];
     if (!history_path(path, sizeof path, true))
@@ -97,6 +124,8 @@ bool notification_history_append(const notice *item, time_t now)
 
 size_t notification_history_load(notification_store *store)
 {
+    if (!history_enabled())
+        return 0;
     char path[PATH_MAX];
     if (!history_path(path, sizeof path, false))
         return 0;
