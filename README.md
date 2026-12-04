@@ -26,7 +26,9 @@ the standard `mimeapps.list`). Settings → Panel controls panel position (top b
 bottom; right-clicking the panel also toggles it), dock
 size and autohide, 12h/24h panel clock, and taskbar buttons.
 
-`aurora-logout` offers lock/log out/suspend/hibernate/
+Bundled utilities: `aurora-utilities calc|notes [file]|tasks|image <file>`
+(calculator, text editor/notes, task manager, image viewer),
+each with a desktop entry. `aurora-logout` offers lock/log out/suspend/hibernate/
 restart/shut down with confirmation; logout saves open windows
 and `session-restore=on` in the Aurora config relaunches them
 at next login. `aurora-appfinder` searches installed applications; prefix

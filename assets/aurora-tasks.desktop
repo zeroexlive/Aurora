@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Task Manager
+Exec=aurora-utilities tasks
+Icon=utilities-system-monitor
+Categories=System;Monitor;

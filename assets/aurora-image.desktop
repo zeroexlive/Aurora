@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Image Viewer
+Exec=aurora-utilities image %f
+Icon=image-x-generic
+Categories=Graphics;Viewer;
+MimeType=image/png;image/jpeg;

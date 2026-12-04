@@ -33,8 +33,8 @@ parity, P2 = goodies/polish, P3 = niche or later.
 | Status | Rows |
 | --- | ---: |
 | Done | 4 |
-| Partial | 111 |
-| Missing | 67 |
+| Partial | 116 |
+| Missing | 62 |
 | External dependency | 4 |
 | Total | 186 |
 
@@ -313,19 +313,19 @@ defaults for calculator, PDF, software center.
 | Feature | Status | Aurora evidence | Gap | Priority / next |
 | --- | --- | --- | --- | --- |
 | Terminal emulator | External dependency | DEB depends on xterm or x-terminal-emulator; dock launches generic terminal | No Aurora terminal, tabs, profiles, dropdown | P0: bundle or formally depend on a terminal |
-| Text editor | Missing | Dock Editor slot launches generic app if present | No Mousepad-class editor | P0: simple editor or dependency |
-| Image viewer | Missing | Files PNG thumbnails only | No Ristretto-class viewer | P1: image viewer |
+| Text editor | Partial | `aurora-utilities notes [file]`: edit/save text files | No syntax highlighting/tabs/find | P1: find/replace |
+| Image viewer | Partial | `aurora-utilities image <file>`: PNG/JPEG fit view | No zoom/rotate/gallery | P2: zoom |
 | Media player | Missing | MPRIS control of external players only | No Parole-class audio/video player | P2: media player or dependency |
 | Archive manager | Partial | Files Archive action covers create/extract | No standalone Xarchiver-class GUI | P2: archive browser |
-| Task manager | Missing | Widgets show CPU/RAM only | No process list, kill, priority, graphs | P1: task manager |
-| Calculator | Missing | None | No calculator app or launcher math | P2: calculator and launcher math |
+| Task manager | Partial | `aurora-utilities tasks`: process list by memory, End task (SIGTERM) | No CPU graph/priority | P2: CPU% |
+| Calculator | Partial | `aurora-utilities calc`: expression evaluator with sqrt/abs/pi | No history/conversions | P3: history |
 | Calendar and clock app | Missing | Desktop calendar widget only | No events, reminders, Orage-class app | P2: calendar app |
 | Dictionary | Missing | None | No xfce4-dict equivalent | P3: dictionary |
 | PDF and document viewer | Missing | Opens via xdg-open if installed | No bundled viewer | P2: viewer or dependency |
 | Software center | Missing | None | No install/remove apps, updates UI | P1: integrate distro store or PackageKit |
 | Disk usage and partitions | Missing | Widget root filesystem usage | No analyzer, SMART, partition tool | P3: disk tools |
 | Disc burner | Missing | None | No Xfburn equivalent | P3: burner |
-| Notes | Missing | None | No sticky notes | P3: notes |
+| Notes | Partial | Notes utility with Ctrl+S save | No sticky desktop notes | P3: sticky |
 | System monitor | Partial | Widgets CPU/RAM/disk/network | No history graphs, sensors, per-process detail | P2: monitor app |
 | Diagnostics | Partial | `apps/aurora-doctor` reports runtime utilities | No GUI, log viewer, crash reports | P2: diagnostics page |
 

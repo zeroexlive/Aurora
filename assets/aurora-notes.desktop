@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Notes
+Exec=aurora-utilities notes
+Icon=accessories-text-editor
+Categories=Utility;TextEditor;
+MimeType=text/plain;

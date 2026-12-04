@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Calculator
+Exec=aurora-utilities calc
+Icon=accessories-calculator
+Categories=Utility;
