@@ -190,34 +190,58 @@ int display_scale_percent(int dpi)
     return bucket;
 }
 
-void display_panel_strut(const display_layout *layout, int panel_height,
-                         unsigned long strut[12])
-{
-    memset(strut, 0, 12 * sizeof *strut);
-    const display_output *primary = display_primary(layout);
-    if (!primary || panel_height <= 0)
-        return;
-    int top = primary->y + panel_height;
-    if (top < 0)
-        top = 0;
-    strut[2] = (unsigned long)top;
-    strut[8] = (unsigned long)(primary->x > 0 ? primary->x : 0);
-    strut[9] = (unsigned long)(primary->x + primary->width - 1);
-}
-
-void display_output_panel_strut(const display_output *output,
-                                int panel_height,
-                                unsigned long strut[12])
+void display_output_panel_strut_at(const display_output *output,
+                                   int panel_height, bool bottom,
+                                   const display_layout *layout,
+                                   unsigned long strut[12])
 {
     memset(strut, 0, 12 * sizeof *strut);
     if (!output || panel_height <= 0)
         return;
+    if (bottom) {
+        int union_bottom = layout ? layout->union_y +
+                                        layout->union_height
+                                  : output->y + output->height;
+        int value = union_bottom - (output->y + output->height) +
+                    panel_height;
+        if (value < 0)
+            value = 0;
+        strut[3] = (unsigned long)value;
+        strut[10] = (unsigned long)(output->x > 0 ? output->x : 0);
+        strut[11] =
+            (unsigned long)(output->x + output->width - 1);
+        return;
+    }
     int top = output->y + panel_height;
     if (top < 0)
         top = 0;
     strut[2] = (unsigned long)top;
     strut[8] = (unsigned long)(output->x > 0 ? output->x : 0);
     strut[9] = (unsigned long)(output->x + output->width - 1);
+}
+
+void display_panel_strut(const display_layout *layout, int panel_height,
+                         unsigned long strut[12])
+{
+    display_output_panel_strut_at(display_primary(layout),
+                                  panel_height, false, layout, strut);
+}
+
+void display_panel_strut_at(const display_layout *layout,
+                            int panel_height, bool bottom,
+                            unsigned long strut[12])
+{
+    display_output_panel_strut_at(display_primary(layout),
+                                  panel_height, bottom, layout,
+                                  strut);
+}
+
+void display_output_panel_strut(const display_output *output,
+                                int panel_height,
+                                unsigned long strut[12])
+{
+    display_output_panel_strut_at(output, panel_height, false, NULL,
+                                  strut);
 }
 
 void display_dock_strut(const display_layout *layout, int dock_width,

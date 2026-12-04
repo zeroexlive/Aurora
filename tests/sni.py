@@ -34,7 +34,11 @@ with tempfile.TemporaryDirectory() as d:
         deadline = time.time() + timeout
         status = ''
         while time.time() < deadline:
-            status = ctl('status')
+            try:
+                status = ctl('status')
+            except subprocess.CalledProcessError:
+                time.sleep(0.05)
+                continue
             if fragment in status:
                 return status
             time.sleep(0.05)

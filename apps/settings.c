@@ -56,14 +56,21 @@ static row rows[] = {
      {"normal", "slow", "fast"}, 3, 0, 4},
     {"key-repeat", "Key repeat", {"on", "off"}, 2, 0, 4},
     {"idle-action", "Idle action", {"off", "suspend"}, 2, 0, 4},
+    {"panel-position", "Panel position", {"top", "bottom"}, 2, 0, 8},
+    {"dock-size", "Dock size",
+     {"small", "normal", "large"}, 3, 1, 8},
+    {"dock-autohide", "Dock autohide", {"off", "on"}, 2, 0, 8},
+    {"panel-clock", "Panel clock", {"24h", "12h"}, 2, 0, 8},
+    {"taskbar", "Taskbar buttons", {"on", "off"}, 2, 0, 8},
 };
 static const char *pages[] = {"General", "Theme",   "Privacy",
                               "Display", "Input",   "Keys",
-                              "Network", "Audio",   "About"};
-#define PAGE_COUNT 9
+                              "Network", "Audio",   "Panel",
+                              "About"};
+#define PAGE_COUNT 10
 static int current_page;
 #define ROW_COUNT (sizeof rows / sizeof *rows)
-#define WIDTH 560
+#define WIDTH 640
 #define ROW_HEIGHT 44
 #define HEADER 64
 #define FOOTER 56
@@ -672,7 +679,7 @@ int main(void)
                     current_page = page;
             } else if (y >= HEADER &&
                        y < HEADER + 7 * ROW_HEIGHT &&
-                       current_page < 5) {
+                       (current_page < 5 || current_page == 8)) {
                 int slot = (y - HEADER) / ROW_HEIGHT;
                 int seen = 0;
                 for (size_t i = 0; i < ROW_COUNT; i++) {
@@ -805,7 +812,7 @@ int main(void)
                 XDrawString(display, window, gc, sc(20), sc(HEADER + 30 + 6 * 28),
                             "Volume is in the control center", 31);
             }
-            if (current_page == 8) {
+            if (current_page == 9) {
                 XSetForeground(display, gc, text_color());
                 XDrawString(display, window, gc, sc(20), sc(HEADER + 30),
                             "Aurora Native 0.22 (alpha)", 26);

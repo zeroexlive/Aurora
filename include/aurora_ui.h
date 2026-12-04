@@ -41,6 +41,8 @@ typedef struct {
     bool dnd;
     bool dark;
     /* Panel taskbar window buttons (current workspace). */
+    bool clock_12h;
+    bool taskbar_on;
     int taskbar_count;
     int taskbar_overflow;
     struct ui_taskbar_entry {

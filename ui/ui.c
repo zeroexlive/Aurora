@@ -296,7 +296,7 @@ const char *ui_backend(void){
 }
 static uint32_t blend(uint32_t a,uint32_t b,unsigned pct){uint32_t c=0;for(int s=0;s<=16;s+=8){unsigned x=(a>>s)&255,y=(b>>s)&255;c|=((x*(100-pct)+y*pct+50)/100)<<s;}return c;}
 static void label_center(aurora_ui*u,int x,int y,int size,uint32_t c,const char*s,int width){char fitted[512];measure_ctx m={u,sc(u,size)};text_fit(fitted,sizeof fitted,s,(float)sc(u,width),measure_label,&m,false);int tw=(int)(measure_label(&m,fitted)*100/(u->scale?u->scale:100));label(u,x+(width-tw)/2,y,size,c,fitted);}
-static void paint(aurora_ui*u,ui_surface s,const ui_state*st){int w=u->width*100/u->scale,h=u->height*100/u->scale;char clock[48],space[40];time_t now=time(NULL);struct tm t;localtime_r(&now,&t);strftime(clock,sizeof clock,"%a %d %b   %H:%M",&t);snprintf(space,sizeof space,"Workspace %lu",st->workspace+1);
+static void paint(aurora_ui*u,ui_surface s,const ui_state*st){int w=u->width*100/u->scale,h=u->height*100/u->scale;char clock[48],space[40];time_t now=time(NULL);struct tm t;localtime_r(&now,&t);strftime(clock,sizeof clock,st->clock_12h?"%a %d %b   %I:%M %p":"%a %d %b   %H:%M",&t);snprintf(space,sizeof space,"Workspace %lu",st->workspace+1);
  rect(u,0,0,w,h,0,AURORA_BG);
  if(s==UI_PANEL){
   for(int y=0;y<h;y+=4)rect(u,0,y,w,4,0,blend(AURORA_PRIMARY,0x14092e,55+(unsigned)(y*25/(h?h:1))));
@@ -306,8 +306,8 @@ static void paint(aurora_ui*u,ui_surface s,const ui_state*st){int w=u->width*100
   if(w>=700){label(u,118,10,13,0xf3eaff,"Apps");label(u,162,10,13,0xf3eaff,"Workspaces");
    unsigned long n=st->count>5?5:st->count;
    for(unsigned long i=0;i<n;i++){int x=252+(int)i*30;rect(u,x,7,26,22,11,i==st->workspace?0xffffff:blend(AURORA_PRIMARY,0x14092e,35));char num[8];snprintf(num,sizeof num,"%lu",i+1);label_center(u,x,10,12,i==st->workspace?AURORA_INK:0xffffff,num,26);}
-   for(int i=0;i<st->taskbar_count;i++){int bx,bw;if(!taskbar_button_rect(w,(size_t)st->taskbar_count,(size_t)i,&bx,&bw))break;const struct ui_taskbar_entry*e=&st->taskbar[i];uint32_t bg=e->active?0xffffff:blend(AURORA_PRIMARY,0x14092e,e->minimized?70:35);rect(u,bx,5,bw,26,9,bg);if(e->urgent)rect(u,bx,29,bw,3,1,0xffb84d);if(!draw_app_icon(u,bx+5,8,20,e->icon,bg))rect(u,bx+5,8,20,20,6,AURORA_TONAL);if(bw>=84)label_fit(u,bx+30,10,12,e->active?AURORA_INK:e->minimized?0xb9a8d9:0xffffff,e->title,bw-36);}
-   if(st->taskbar_overflow>0){char more[16];snprintf(more,sizeof more,"+%d",st->taskbar_overflow);label(u,w/2-118,10,12,0xd9c8f5,more);}
+   for(int i=0;st->taskbar_on&&i<st->taskbar_count;i++){int bx,bw;if(!taskbar_button_rect(w,(size_t)st->taskbar_count,(size_t)i,&bx,&bw))break;const struct ui_taskbar_entry*e=&st->taskbar[i];uint32_t bg=e->active?0xffffff:blend(AURORA_PRIMARY,0x14092e,e->minimized?70:35);rect(u,bx,5,bw,26,9,bg);if(e->urgent)rect(u,bx,29,bw,3,1,0xffb84d);if(!draw_app_icon(u,bx+5,8,20,e->icon,bg))rect(u,bx+5,8,20,20,6,AURORA_TONAL);if(bw>=84)label_fit(u,bx+30,10,12,e->active?AURORA_INK:e->minimized?0xb9a8d9:0xffffff,e->title,bw-36);}
+   if(st->taskbar_on&&st->taskbar_overflow>0){char more[16];snprintf(more,sizeof more,"+%d",st->taskbar_overflow);label(u,w/2-118,10,12,0xd9c8f5,more);}
    label_center(u,w/2-110,9,14,0xffffff,clock,220);
   }else if(w>=420)label(u,w-270,10,13,0xffffff,clock);
   if(w>=1000)for(int i=0;i<st->sni_count&&i<8;i++){int ix=w-360-26*(st->sni_count-i);if(!draw_app_icon(u,ix,6,24,st->sni_icons[i],blend(AURORA_PRIMARY,0x14092e,60)))rect(u,ix,6,24,24,8,AURORA_TONAL);}

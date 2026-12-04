@@ -62,6 +62,14 @@ void display_panel_strut(const display_layout *layout, int panel_height,
 void display_output_panel_strut(const display_output *output,
                                 int panel_height,
                                 unsigned long strut[12]);
+/* Bottom-anchored panel variants. */
+void display_panel_strut_at(const display_layout *layout,
+                            int panel_height, bool bottom,
+                            unsigned long strut[12]);
+void display_output_panel_strut_at(const display_output *output,
+                                   int panel_height, bool bottom,
+                                   const display_layout *layout,
+                                   unsigned long strut[12]);
 void display_dock_strut(const display_layout *layout, int dock_width,
                         int dock_height, int bottom_margin,
                         unsigned long strut[12]);

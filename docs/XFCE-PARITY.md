@@ -33,8 +33,8 @@ parity, P2 = goodies/polish, P3 = niche or later.
 | Status | Rows |
 | --- | ---: |
 | Done | 4 |
-| Partial | 100 |
-| Missing | 78 |
+| Partial | 102 |
+| Missing | 76 |
 | External dependency | 4 |
 | Total | 186 |
 
@@ -89,19 +89,19 @@ clock, systray/statusnotifier, launcher plugins, panel preferences.
 
 | Feature | Status | Aurora evidence | Gap | Priority / next |
 | --- | --- | --- | --- | --- |
-| Top panel | Partial | X11 panel and per-output panels; Wayland panel surface | Fixed layout and height, no panel preferences | P0: panel size/position/autohide settings |
-| Panel customization | Missing | UI scale only | No add/remove/move panels, no length, opacity, background options | P1: panel preferences page |
+| Panel | Partial | X11 panel and per-output panels, top/bottom position setting with matching struts; Wayland panel surface | Fixed height/layout, no panel autohide | P1: panel height/autohide |
+| Panel customization | Partial | Settings Panel page: position, dock size/autohide, clock format, taskbar on/off | No add/remove panels, length, opacity, background options | P2: panel appearance options |
 | Panel plugin API | Missing | Built-in indicators only | Third parties cannot add panel plugins; no plugin directory or loader | P1: design small plugin protocol or accept built-ins only |
 | Taskbar window buttons | Partial | `platform/x11/taskbar.c`: panel window buttons with icon/title, active/minimized/urgent states, click activate, click-active minimize, middle-click close, overflow count | No grouping options, right-click menu, all-workspaces option, urgent flashing | P1: taskbar context menu and options |
 | Workspace pager | Partial | Panel workspace number/indicator | No miniature pager with window rectangles, no scroll switching setting | P2: pager widget |
-| Clock | Partial | Panel clock X11 and Wayland, widget clock/calendar | No format options, timezone, seconds, date tooltip | P1: clock settings |
+| Clock | Partial | Panel clock X11 (12h/24h setting) and Wayland, widget clock/calendar | No timezone, seconds, date tooltip | P2: clock options |
 | Calendar popup | Missing | Calendar is a desktop widget only | Clicking clock opens controls, not a calendar | P1: calendar popover from clock |
 | Legacy system tray | Partial | XEmbed tray in `platform/x11/tray.c`, up to 4 icons | Overflow, balloon messages, ARGB visuals, real-app verification missing | P1: overflow and real client tests |
 | StatusNotifier tray | Partial | `core/sni.c` watcher/host, panel icons, Activate/ContextMenu | Max items bounded, icon pixmap edge cases, keyboard path missing | P1: keyboard tray navigation |
 | DBusMenu | Partial | Top-level menu rendering and clicked events | Submenu expansion not implemented; not on Wayland | P1: recursive DBusMenu |
 | Status indicators | Partial | Controls popup shows Wi-Fi, Bluetooth, volume, brightness, battery, media | Panel itself lacks rich status icons and quick toggles | P0: status icon cluster matching mockup |
-| Dock with pins and running apps | Partial | `platform/x11/dock.c`, `core/pins.c`, real PNG icons, grouping, hover zoom | Fixed slot model, small labels, no resize/position options | P0: wide floating dock redesign |
-| Dock autohide and overflow | Missing | Bottom strut always reserved | No autohide/intellihide, magnification options, overflow menu | P1: autohide and overflow |
+| Dock with pins and running apps | Partial | `platform/x11/dock.c`, `core/pins.c`, PNG/SVG icons, grouping, hover zoom, small/normal/large size setting | Fixed slot model, no position options | P2: dock position |
+| Dock autohide and overflow | Partial | `dock-autohide` setting: hides after 3s, reappears at bottom edge, strut released | No intellihide, magnification options, overflow menu | P2: intellihide |
 
 ## 4. Launcher, menu, appfinder, overview
 

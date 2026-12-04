@@ -32,6 +32,16 @@ int main(void)
     assert(strut[2] == 36);
     assert(strut[8] == 0);
     assert(strut[9] == 1279);
+    display_panel_strut_at(&layout, 36, true, strut);
+    assert(strut[3] == 36);
+    assert(strut[10] == 1280);
+    assert(strut[11] == 2559);
+    assert(strut[2] == 0);
+    display_output_panel_strut_at(&layout.outputs[0], 36, true,
+                                  &layout, strut);
+    assert(strut[3] == 36);
+    assert(strut[10] == 0);
+    assert(strut[11] == 1279);
     display_dock_strut(&layout, 350, 82, 8, strut);
     assert(strut[3] == 90);
     assert(strut[10] == 1745);

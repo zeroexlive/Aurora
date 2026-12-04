@@ -69,7 +69,7 @@ with tempfile.TemporaryDirectory() as d:
         with open(os.path.join(config, 'dnd')) as f:
             assert f.read().strip() == 'on'
         # Theme page: import the icon theme from Downloads, apply.
-        for x, y in ((94, 42), (450, 346), (100, 110), (340, 346)):
+        for x, y in ((94, 42), (530, 346), (100, 110), (340, 346)):
             subprocess.check_call(
                 [helper, 'click', 'Aurora Settings', str(x), str(y)],
                 env=env)
