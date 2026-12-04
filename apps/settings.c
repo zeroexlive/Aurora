@@ -91,8 +91,8 @@ static int current_page;
 static int scale = 100;
 static int sc(int v) { return aurora_scale_px(scale, v); }
 static bool dark_theme;
-static unsigned long bg_color(void) { return dark_theme ? 0x241739 : 0xf3eefc; }
-static unsigned long row_color(void) { return dark_theme ? 0x3a2a5e : 0xe0d3f4; }
+static unsigned long bg_color(void) { return dark_theme ? 0x1d1d2b : 0xf6f4fb; }
+static unsigned long row_color(void) { return dark_theme ? 0x2b2b3d : 0xffffff; }
 static unsigned long text_color(void) { return dark_theme ? 0xffffff : 0x241739; }
 /* Route every label through Xft when available. The GC foreground
  * carries the intended RGB on TrueColor visuals. */
@@ -1054,6 +1054,13 @@ int main(void)
                          value[0] ? value : "(default)");
                 XDrawString(display, window, gc, sc(WIDTH - 170), sc(y + 27),
                             shown, (int)strlen(shown));
+                if (!strcmp(shown, "on") || !strcmp(shown, "off")) {
+                    int on = !strcmp(shown, "on");
+                    XSetForeground(display, gc, on ? 0x8f4ae0 : 0xc9c4d8);
+                    XFillRectangle(display, window, gc, sc(WIDTH - 76), sc(y + 14), sc(44), sc(20));
+                    XSetForeground(display, gc, 0xffffff);
+                    XFillRectangle(display, window, gc, sc(on ? WIDTH - 50 : WIDTH - 72), sc(y + 17), sc(14), sc(14));
+                }
             }
             int fy = height - FOOTER;
             XSetForeground(display, gc, 0x8f4ae0);
