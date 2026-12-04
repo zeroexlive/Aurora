@@ -29,6 +29,12 @@ test is never counted as passed.
   no install rule, so an installed session had no locker or
   native settings app; both are now installed to `bin`.
 
+- Uninstall: `uninstall.sh` removes exactly the files in the
+  CMake install manifest under the prefix (dry-run supported,
+  unsafe prefixes refused, user config preserved). Verified
+  2026-12-04 in a temp prefix: 17 installed files removed, an
+  unrelated file in the same directory kept.
+
 ## Blockers for the 0.90 gate
 
 - No project license chosen; asset provenance unrecorded.
@@ -38,8 +44,8 @@ test is never counted as passed.
 - Real Openbox session and display-manager login unverified
   (VM has no Openbox/Xephyr); locker successful-unlock path
   unproven without a real account password.
-- No uninstall/rollback path beyond package-manager removal;
-  `install.sh` (user-local) has no matching uninstall.
+- Rollback beyond uninstall: no versioned backup of a previous
+  user-local install; package-manager rollback untested.
 - Accessibility: no screen-reader/AT-SPI support, no
   high-contrast or reduced-motion verification beyond the
   existing motion settings.
