@@ -136,7 +136,7 @@ under Openbox on a real session is still outstanding.
 - Files: tabs, multi-select, recursive copy/move with progress,
   conflict handling, thumbnails, removable media, Unicode paths.
   Recursive copy/move with progress and no-overwrite conflicts
-  added 2026-12-04; tabs/multi-select/thumbnails/media remain.
+  added 2026-12-04; multi-select (Ctrl/Shift click, Ctrl+A, multi paste) added 2026-12-04; tabs/thumbnails/media remain.
 - Clipboard GUI with opt-in capture; screenshot selection polish;
   mission control improvements.
 
